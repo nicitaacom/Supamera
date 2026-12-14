@@ -6,6 +6,8 @@ import android.view.*
 
 // An opaque, synthetic subject to measure UI placement. Never starts the camera.
 class LayoutActivity : MainActivity() {
+    override var decoration = Season.NEW_YEAR
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         setTurnScreenOn(true)

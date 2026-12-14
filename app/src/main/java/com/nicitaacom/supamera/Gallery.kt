@@ -123,6 +123,7 @@ fun MainActivity.gallery() {
                             }
                             frame.tag = null
                             val image = frame.getChildAt(0) as ImageView
+                            frame.foreground = trim(decoration, Trim.FILM, item.uri.hashCode())
                             image.contentDescription = item.title
                             frame.getChildAt(1).visibility =
                                 if (item.video) View.VISIBLE else View.GONE

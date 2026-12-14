@@ -295,19 +295,31 @@ class Sheet(
             gravity = Gravity.TOP
             pad(18, 10)
         }
+    private val season = host.calendarTheme
     private val scroll = ScrollView(host)
     private val titleView = host.label(title, 21f, WHITE, true)
 
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         val frame = host.row(true)
-        frame.background = host.round(PANEL, 24, 0x23ffffff)
-        val grip = View(host).apply { background = host.round(0x55ffffff, 4) }
-        frame.add(grip, 34, 4, gap = 10)
-        val bar = host.row().apply { pad(16, 0) }
-        bar.add(titleView, 0, 52, 1f)
-        bar.add(host.glyph("close", "Close") { dismiss() }, 42, 42)
-        frame.add(bar, MATCH, 54)
+        frame.background = host.panel(season)
+        val holiday = season != Season.STANDARD
+        if (!holiday) {
+            val grip = View(host).apply { background = host.round(0x55ffffff, 4) }
+            frame.add(grip, 34, 4, gap = 10)
+        }
+        val bar =
+            host.row().apply {
+                pad(16, 0)
+                if (holiday) background = host.trim(season, Trim.HEADING, title.hashCode())
+            }
+        titleView.maxLines = 2
+        titleView.ellipsize = android.text.TextUtils.TruncateAt.END
+        bar.add(titleView, 0, if (holiday) 62 else 52, 1f)
+        val close = host.glyph("close", "Close") { dismiss() }
+        if (holiday) close.background = host.round(0x9b100f18.toInt(), 21, 0x55eeeeee)
+        bar.add(close, 42, 42, gap = if (holiday) 100 else 0)
+        frame.add(bar, MATCH, if (holiday) 68 else 54)
         scroll.addView(body)
         scroll.isVerticalScrollBarEnabled = false
         frame.add(scroll, MATCH, WRAP)
@@ -358,9 +370,10 @@ class Sheet(
     }
 
     fun button(text: String, highlight: Boolean = false, click: () -> Unit) {
-        val bg = if (highlight) color else RAISED
+        val bg = if (highlight) color else season.surface()
         val v = host.chip(text, if (highlight) contrast(bg) else WHITE, bg, 14f, click)
         v.background = host.round(bg, 14)
+        v.decorate(season, Trim.PLATE, text.hashCode())
         body.add(v, MATCH, 46, gap = 8)
     }
 
@@ -394,6 +407,34 @@ class Sheet(
                         arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                         intArrayOf(color and 0x66ffffff, 0x44ffffff),
                     )
+                if (season != Season.STANDARD) {
+                    // Use identical thumb bounds in both states. The system thumb's
+                    // optical insets would clip the artwork at the end of the track.
+                    val size = host.dp(23)
+                    val normal = host.round(DIM, 12).apply { setSize(size, size) }
+                    val snow = host.trim(season, Trim.THUMB)
+                    thumbTintList = null
+                    trackTintList = null
+                    trackDrawable =
+                        host.round(WHITE, 12).apply {
+                            setSize(2 * size, size)
+                            setColor(
+                                ColorStateList(
+                                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                                    intArrayOf(
+                                        if (season == Season.NEW_YEAR) 0xff28617a.toInt()
+                                        else 0xff773f30.toInt(),
+                                        0xff393c45.toInt(),
+                                    ),
+                                )
+                            )
+                        }
+                    thumbDrawable =
+                        StateListDrawable().apply {
+                            addState(intArrayOf(android.R.attr.state_checked), snow)
+                            addState(intArrayOf(), normal)
+                        }
+                }
                 setOnCheckedChangeListener { _, checked -> change(checked) }
                 contentDescription = text
             }
@@ -476,8 +517,14 @@ class Sheet(
                 this.hint = hint
                 setHintTextColor(DIM)
                 setTextColor(WHITE)
-                background = host.round(RAISED, 12)
-                pad(12, 8)
+                background = host.round(season.surface(), 12)
+                decorate(season, Trim.FIELD, hint.hashCode())
+                setPadding(
+                    host.dp(12),
+                    host.dp(8),
+                    host.dp(if (season == Season.STANDARD) 12 else 43),
+                    host.dp(8),
+                )
             }
         body.add(field, MATCH, 48, gap = 6)
         return field

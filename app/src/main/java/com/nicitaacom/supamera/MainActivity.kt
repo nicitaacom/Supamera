@@ -45,6 +45,9 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     val manual
         get() = controls.iso != 0 || controls.shutter != 0
 
+    open val decoration: Season
+        get() = season()
+
     var noFast = false
 
     fun route() = prefs.route(lens, noFast || manual || controls.focus >= 0)
@@ -866,10 +869,12 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val strip = if (films) 66 else 0
         val toolbar = row()
         val end = if (wide) base + strip else 0
-        val theme = season()
+        val theme = decoration
+        val decorated = theme != Season.STANDARD && !simple && !recording
+        val winter = decorated && theme == Season.NEW_YEAR
         val tint =
             when (theme) {
-                Season.HALLOWEEN -> 0xec351809.toInt()
+                Season.HALLOWEEN -> 0xf02a153e.toInt()
                 Season.NEW_YEAR -> 0xee0c202a.toInt()
                 else -> 0xe30b0b0e.toInt()
             }
@@ -882,13 +887,18 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     )
             }
         hud.place(gradient, MATCH, 90, top)
+        if (decorated) {
+            val rim = View(this).apply { background = trim(theme, Trim.TOP) }
+            hud.place(rim, MATCH, 20, top)
+            (rim.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(end)
+        }
         val logo =
             ImageView(this).apply {
                 setImageResource(R.drawable.mark)
                 action("Camera lenses") { if (!recording) lensMenu() }
             }
         if (!wide || recording) toolbar.add(logo, 52, 52)
-        if (theme != Season.STANDARD && (w > dp(342)))
+        if (decorated && w > dp(342))
             toolbar.add(
                 Glyph(
                     this,
@@ -900,6 +910,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             )
         fun modeButtons(): LinearLayout {
             val modes = row()
+            if (winter && !wide) {
+                modes.background = round(0xff0a1a29.toInt(), 18, 0x384f96ba)
+                modes.pad(3, 0)
+            }
             for (v in listOf(false, true)) {
                 val active = v == video
                 val text = if (v) "VIDEO" else "PHOTO"
@@ -910,7 +924,15 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                         action(text) { mode(v) }
                         if (active) background = round(accent and 0x22ffffff, 20)
                     },
-                    if (wide) 63 else 72,
+                    if (wide) 63
+                    else if (winter)
+                        min(
+                            69,
+                            ((w / resources.displayMetrics.density - 155) / 2)
+                                .toInt()
+                                .coerceAtLeast(48),
+                        )
+                    else 72,
                     28,
                 )
             }
@@ -936,7 +958,11 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 else "${(lens.jpeg.width*lens.jpeg.height/1e6).roundToInt()} MP  ·  JPG  ˅"
             toolbar.add(
                 chip(format, WHITE, 0x70191a1e, 12f) { formatMenu() }
-                    .apply { background = round(0x70191a1e, 10, 0x5cffffff) },
+                    .apply {
+                        background =
+                            round(if (decorated) theme.surface() else 0x70191a1e, 10, 0x5cffffff)
+                        if (decorated) decorate(theme, Trim.PLATE, 5)
+                    },
                 WRAP,
                 32,
                 gap = 3,
@@ -957,7 +983,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             toolbar.add(glyph("settings", "Settings") { settingsMenu() }, 46, 46)
         }
         toolbar.pad(5, 0)
-        hud.place(toolbar, MATCH, 54, top)
+        hud.place(toolbar, MATCH, 54, top, 0, if (decorated) 7 else 0)
         (toolbar.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(end)
         val shade =
             View(this).apply {
@@ -974,8 +1000,14 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             if (wide) MATCH else base + strip + 72,
             if (wide) right else bottom,
         )
-        if (films) stockStrip(wide, base)
-        if (quick) quickRow(if (wide) 10 else base + strip + 3, end)
+        if (decorated) {
+            val scene =
+                View(this).apply { background = trim(theme, if (wide) Trim.RAIL else Trim.DECK) }
+            if (wide) hud.place(scene, base, MATCH, right)
+            else hud.place(scene, MATCH, base, bottom)
+        }
+        if (films) stockStrip(wide, base, theme)
+        if (quick) quickRow(if (wide) 10 else base + strip + 3, end, theme)
         if (!simple && prefs.showZoom && lens.zoom > 1.01f) {
             rail =
                 ZoomRail(this, lens.zoom, ::zoom).apply {
@@ -1045,6 +1077,15 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             } else {
                 PhotoShutter(this).apply { action("Take photo") { capture() } }
             }
+        if (decorated && video) {
+            captureView.background =
+                round(
+                    if (theme == Season.NEW_YEAR) 0xff682034.toInt() else 0xff4c2756.toInt(),
+                    12,
+                    0xffe6c19a.toInt(),
+                )
+            captureView.decorate(theme, Trim.PLATE, 4)
+        }
         hud.place(captureView, captureWidth, captureHeight, corner, inset, inset)
 
         if (recording) {
@@ -1061,52 +1102,84 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
 
         val deck = row(wide)
-        deck.pad(if (wide) 0 else inset, if (wide) inset else 0)
+        val sideList = winter && wide && h >= dp(275)
+        if (sideList) {
+            deck.background = round(0xf3183041.toInt(), 14, 0x456aa8c2)
+            deck.pad(1)
+        } else deck.pad(if (wide) 0 else inset, if (wide) inset else 0)
+        fun tool(view: View, title: String) {
+            if (sideList) {
+                if (deck.childCount > 0)
+                    deck.add(View(this).apply { setBackgroundColor(0x244583a2) }, 80, 1)
+                val entry = row()
+                entry.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+                entry.add(view, 32, 32, gap = 6)
+                entry.add(label(title, 12f, WHITE, true), 0, WRAP, 1f, 5)
+                entry.action(view.contentDescription.toString()) { view.performClick() }
+                if (view.isLongClickable) entry.setOnLongClickListener { view.performLongClick() }
+                view.isClickable = false
+                view.isLongClickable = false
+                view.isFocusable = false
+                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                deck.add(entry, MATCH, 0, 1f)
+            } else {
+                if (deck.childCount > 0) deck.space()
+                if (winter && view is Glyph)
+                    view.background = round(0xff162e3e.toInt(), 13, 0x4c77abbe)
+                deck.add(view, 44, 44)
+            }
+        }
         val image = ImageView(this)
-        image.background = round(RAISED, 13, 0x49ffffff)
+        image.background = round(if (decorated) theme.surface() else RAISED, 13, 0x49ffffff)
         image.clipToOutline = true
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         image.action("Gallery") { gallery() }
+        if (decorated && !sideList) image.decorate(theme, Trim.CONTROL)
         val old = thumb
         if (old?.drawable != null && old.tag != null) {
             image.setImageDrawable(old.drawable)
             image.tag = old.tag
         } else image.setImageDrawable(GalleryIcon())
         thumb = image
-        deck.add(image, 44, 44)
-        deck.space()
-        if (pro && prefs.manualTools && (if (wide) h > dp(274) else w > dp(326))) {
-            deck.add(glyph("tune", "Film adjustments") { lookMenu() }, 44, 44)
-            deck.space()
-            deck.add(glyph("spark", "Scene profiles", accent) { director() }, 44, 44)
-            deck.space()
+        tool(image, "Gallery")
+        if (pro && prefs.manualTools && (if (wide) h > dp(316) else w > dp(326))) {
+            tool(glyph("tune", "Film adjustments") { lookMenu() }, "Looks")
+            tool(glyph("spark", "Scene profiles", accent) { director() }, "Profiles")
         }
-        deck.add(
+        tool(
             glyph("flip", "Switch camera") {
                     camera.lenses.firstOrNull { it.front != lens.front }?.let(::switchLens)
                 }
                 .apply {
-                    background = round(RAISED, 30)
+                    if (!sideList)
+                        background = round(if (decorated) theme.surface() else RAISED, 30)
                     setOnLongClickListener {
                         lensMenu()
                         true
                     }
                 },
-            46,
-            46,
+            "Flip",
         )
         if (wide) {
-            hud.place(deck, captureWidth, MATCH, Gravity.RIGHT or Gravity.TOP, inset)
+            hud.place(
+                deck,
+                captureWidth,
+                MATCH,
+                Gravity.RIGHT or Gravity.TOP,
+                inset,
+                if (sideList) 42 else 0,
+            )
             (deck.layoutParams as FrameLayout.LayoutParams).bottomMargin =
-                dp(captureHeight + inset + 4)
+                dp(if (sideList) 119 else 115)
         } else {
             hud.place(deck, MATCH, captureHeight, Gravity.BOTTOM or Gravity.LEFT, 0, inset)
             (deck.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(captureWidth + inset)
-            hud.place(modeButtons(), WRAP, 32, bottom, 0, captureHeight + inset + 9)
+            if (winter) hud.place(modeButtons(), WRAP, 34, corner, inset + captureWidth + 10, 75)
+            else hud.place(modeButtons(), WRAP, 32, bottom, 0, captureHeight + inset + 9)
         }
     }
 
-    private fun stockStrip(vertical: Boolean, base: Int) {
+    private fun stockStrip(vertical: Boolean, base: Int, theme: Season) {
         val r = row(vertical).apply { pad(5, 4) }
         var selected: View? = null
         for (l in prefs.looks) {
@@ -1115,6 +1188,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     isSelected = l.name == prefs.look.name
                     if (isSelected) selected = this
                     action(l.name) { if (isSelected) lookMenu() else setLook(l) }
+                    decorate(theme, Trim.FILM, l.name.hashCode())
                 }
             r.add(v, if (vertical) 60 else 66, 56, gap = 3)
         }
@@ -1137,10 +1211,11 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
     }
 
-    private fun quickRow(offset: Int, end: Int) {
+    private fun quickRow(offset: Int, end: Int, theme: Season) {
         val r =
             row().apply {
-                background = round(SHADE, 14)
+                background = round(if (theme == Season.STANDARD) SHADE else theme.surface(), 14)
+                decorate(theme, Trim.PLATE, 6)
                 pad(4, 0)
             }
         fun part(s: String, key: String, highlight: Boolean = false): TextView {
