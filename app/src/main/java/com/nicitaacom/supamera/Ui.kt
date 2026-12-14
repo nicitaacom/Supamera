@@ -458,7 +458,7 @@ class Sheet(
                                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                                     intArrayOf(
                                         if (season == Season.NEW_YEAR) 0xff28617a.toInt()
-                                        else 0xff773f30.toInt(),
+                                        else 0xffb04e10.toInt(),
                                         0xff393c45.toInt(),
                                     ),
                                 )

@@ -17,6 +17,7 @@ fun MainActivity.stampControl(width: Int, theme: Season): View {
             round(
                 if (on) theme.surface()
                 else if (theme == Season.NEW_YEAR && !prefs.minimal) 0xff102433.toInt()
+                else if (theme == Season.HALLOWEEN && !prefs.minimal) 0xff2f190e.toInt()
                 else 0xff19191d.toInt(),
                 12,
                 if (on) accent else 0x50ffffff,

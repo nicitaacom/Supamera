@@ -95,14 +95,14 @@ fun Context.panel(theme: Season): Drawable =
     when (theme) {
         Season.STANDARD -> round(PANEL, 24, 0x23ffffff)
         Season.NEW_YEAR -> round(0xff102323.toInt(), 22, 0xff49656b.toInt())
-        Season.HALLOWEEN -> round(0xff1a1125.toInt(), 17, 0xff624274.toInt())
+        Season.HALLOWEEN -> round(0xff21130e.toInt(), 17, 0xffb05a20.toInt())
     }
 
 fun Season.surface() =
     when (this) {
         Season.STANDARD -> RAISED
         Season.NEW_YEAR -> 0xff1b3444.toInt()
-        Season.HALLOWEEN -> 0xff332142.toInt()
+        Season.HALLOWEEN -> 0xff402315.toInt()
     }
 
 internal class SeasonalPainter(val c: Canvas, val w: Float, val h: Float, val seed: Int) {
@@ -290,12 +290,12 @@ internal class SeasonalPainter(val c: Canvas, val w: Float, val h: Float, val se
                 lineTo(s + 2, s + 8)
                 close()
             }
-        stroke(0xff1a1025, 3f)
+        stroke(0xff1d0e08, 3f)
         c.drawPath(path, p)
-        stroke(0xff96649e, 1.3f)
+        stroke(0xffe77a25, 1.3f)
         c.drawPath(path, p)
-        line(s + 9, s + 1, w * .36f, s + 2, 0xffdba8de, 1.25f)
-        line(w - s - 12, h - s - 1, w - s - 7, h - s - 1, 0xfff39e45, 1.6f)
+        line(s + 9, s + 1, w * .36f, s + 2, 0xffffc478, 1.25f)
+        line(w - s - 12, h - s - 1, w - s - 7, h - s - 1, 0xffffad4e, 1.6f)
         web(s + 4, s + 3, if (part == Trim.FILM) 12f else 17f)
         if (part == Trim.FIELD && w > 125) pumpkin(w - 19, h * .53f, 10f)
     }

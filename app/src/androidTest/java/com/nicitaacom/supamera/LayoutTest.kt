@@ -268,6 +268,12 @@ class LayoutTest : InstrumentationTestCase() {
                 a.layoutHud()
             }
             save("wide", a.finder.parent as View)
+            ui {
+                a.decoration = Season.HALLOWEEN
+                a.layoutHud()
+            }
+            save("halloween-wide", a.finder.parent as View)
+            ui { a.decoration = Season.NEW_YEAR }
             checkRecordLayout(true, false)
             save("stop", a.finder.parent as View)
             checkRecordLayout(false, true)

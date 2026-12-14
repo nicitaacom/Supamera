@@ -928,7 +928,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val winter = decorated && theme == Season.NEW_YEAR
         val tint =
             when (theme) {
-                Season.HALLOWEEN -> 0xf02a153e.toInt()
+                Season.HALLOWEEN -> 0xf0602609.toInt()
                 Season.NEW_YEAR -> 0xee0c202a.toInt()
                 else -> 0xe30b0b0e.toInt()
             }
@@ -1166,7 +1166,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         if (decorated && video) {
             captureView.background =
                 round(
-                    if (theme == Season.NEW_YEAR) 0xff682034.toInt() else 0xff4c2756.toInt(),
+                    if (theme == Season.NEW_YEAR) 0xff682034.toInt() else 0xff893608.toInt(),
                     12,
                     0xffe6c19a.toInt(),
                 )

@@ -18,12 +18,12 @@ internal fun SeasonalPainter.scene(winter: Boolean, part: Trim) {
         winterControls(rail)
         return
     }
-    if (winter) gradient(0xff213b4e, 0xff0f1e30) else gradient(0xff321c47, 0xff150f21)
+    if (winter) gradient(0xff213b4e, 0xff0f1e30) else gradient(0xff9e400c, 0xff261309)
     val ground = if (heading) h - 5 else if (rail) h - 10 else 47f
     repeat((w * .20f).toInt()) {
         val x = rng.nextFloat() * w
         val y = rng.nextFloat() * (if (rail) h else ground)
-        dot(x, y, .35f + rng.nextFloat() * .63f, if (winter) 0x91e2f6ff else 0x85e2bcf9)
+        dot(x, y, .35f + rng.nextFloat() * .63f, if (winter) 0x91e2f6ff else 0xb5ffbd68)
     }
     val focus = if (heading) w - 112 else if (rail) w * .50f else 55f
     if (winter) {
@@ -59,17 +59,17 @@ internal fun SeasonalPainter.scene(winter: Boolean, part: Trim) {
         mug(w - 80, h - 8)
         pine(1f, 4f, 1f)
     } else {
-        halo(focus, ground - 24, 37f, 0x95c1a0ff)
-        dot(focus, ground - 24, 13f, 0xfffce4b5)
-        dot(focus + 5, ground - 27, 11f, 0xff725089)
+        halo(focus, ground - 24, 37f, 0xbaff901c)
+        dot(focus, ground - 24, 13f, 0xffffdf85)
+        dot(focus + 5, ground - 27, 11f, 0xff993d0e)
         for (i in 0..(w / 23).toInt()) {
             val x = i * 23f
             val top = ground - rng.nextFloat() * 13 - 5
             c.save()
             c.rotate(rng.nextFloat() * 23 - 11, x, ground)
-            box(x - 6, top, x + 6, ground + 7, 0xff171021, 3f)
-            line(x, top + 3, x, top + 11, 0xff574068, 1.4f)
-            line(x - 2, top + 5, x + 2, top + 5, 0xff574068, 1.4f)
+            box(x - 6, top, x + 6, ground + 7, 0xff261209, 3f)
+            line(x, top + 3, x, top + 11, 0xff88421d, 1.4f)
+            line(x - 2, top + 5, x + 2, top + 5, 0xff88421d, 1.4f)
             c.restore()
         }
         val soil =
@@ -80,7 +80,7 @@ internal fun SeasonalPainter.scene(winter: Boolean, part: Trim) {
                 lineTo(0f, h)
                 close()
             }
-        fill(0xff110c1b)
+        fill(0xff190e09)
         c.drawPath(soil, p)
         if (!rail) {
             bat(focus - 8, ground - 28, 6f)
@@ -90,12 +90,12 @@ internal fun SeasonalPainter.scene(winter: Boolean, part: Trim) {
             candle(focus - 25, ground)
         }
         if (heading) {
-            fadeLeft(0xff21142f)
+            fadeLeft(0xff3e1a09)
             web(4f, 3f, 29f)
             candle(w - 78, h - 6)
-            line(0f, h - 1, w, h - 1, 0xff6a467b, 1.7f)
+            line(0f, h - 1, w, h - 1, 0xffeb7926, 1.7f)
         } else {
-            if (!rail) box(w * .5f - 78, 4f, w * .5f + 78, 42f, 0xe7180f22, 11f)
+            if (!rail) box(w * .5f - 78, 4f, w * .5f + 78, 42f, 0xe723120b, 11f)
             web(0f, 0f, 35f)
             c.save()
             c.translate(w, h)
@@ -338,8 +338,8 @@ internal fun SeasonalPainter.pumpkin(x: Float, y: Float, r: Float) {
         fill(if (i == 0) 0xfffb7519 else 0xffc64117)
         c.drawOval(-5.3f + i * 4.8f, -7.2f, 5.3f + i * 4.8f, 7.2f, p)
     }
-    shape(0xff42122b, -7f, -1f, -3f, -4f, -1f, 0f)
-    shape(0xff42122b, 7f, -1f, 3f, -4f, 1f, 0f)
+    shape(0xff421908, -7f, -1f, -3f, -4f, -1f, 0f)
+    shape(0xff421908, 7f, -1f, 3f, -4f, 1f, 0f)
     shape(0xffffd66b, -6f, 1f, -1f, 3f, 0f, 2f, 2f, 3f, 6f, 1f, 3f, 5f, -3f, 5f)
     c.restore()
 }
@@ -357,7 +357,7 @@ private fun SeasonalPainter.bat(x: Float, y: Float, s: Float) {
     c.translate(x, y)
     c.scale(s / 10, s / 10)
     shape(
-        0xff100c19,
+        0xff140b08,
         -12f,
         -5f,
         -5f,
@@ -391,7 +391,7 @@ private fun SeasonalPainter.bat(x: Float, y: Float, s: Float) {
 }
 
 internal fun SeasonalPainter.web(x: Float, y: Float, len: Float) {
-    val col = 0x9ed4bfe2L
+    val col = 0xb9ffbf78L
     c.save()
     c.translate(x, y)
     for (i in 0..4) {
@@ -423,12 +423,12 @@ internal fun SeasonalPainter.vines() {
     repeat(n) {
         val x = it * 34f
         path.quadTo(x + 17, 10f, x + 34, 1f)
-        shape(0xff9865a4, x + 7, 3f, x + 14, 11f, x + 11, 4f)
-        shape(0xff784791, x + 21, 5f, x + 19, 12f, x + 25, 4f)
+        shape(0xffffa330, x + 7, 3f, x + 14, 11f, x + 11, 4f)
+        shape(0xfff8660c, x + 21, 5f, x + 19, 12f, x + 25, 4f)
     }
-    stroke(0xff22122f, 4f)
+    stroke(0xff2b1306, 4f)
     c.drawPath(path, p)
-    stroke(0xff9a62ad, 1.5f)
+    stroke(0xffdf651c, 1.5f)
     c.drawPath(path, p)
     web(0f, 0f, 29f)
     bat(w * .5f, 9f, 9f)
