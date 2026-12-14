@@ -586,13 +586,18 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         )
         if (!locked) resetFocus.run()
         updateLock()
-        toast(if (locked) "Focus and exposure locked" else "Auto focus and exposure")
+        // The padlock already shows the result. Keep the recording controls clear.
+        if (lock == null)
+            toast(if (locked) "Focus and exposure locked" else "Auto focus and exposure")
     }
 
     private fun updateLock() {
         lock?.apply {
             name = if (controls.locked) "lock" else "unlock"
             tone = if (controls.locked) accent else WHITE
+            contentDescription =
+                if (controls.locked) "Unlock focus and exposure" else "Lock focus and exposure"
+            stateDescription = if (controls.locked) "Locked" else "Automatic"
             invalidate()
         }
     }

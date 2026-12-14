@@ -62,6 +62,17 @@ class LayoutTest : InstrumentationTestCase() {
                 a.mode(true)
                 a.started(a.route())
                 a.warning("Control unavailable on this lens")
+                if (a.camera.lenses.any { it.front != a.lens.front }) {
+                    val frontal = control("Frontal")
+                    assertTrue(
+                        frontal.performAccessibilityAction(
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,
+                            null,
+                        )
+                    )
+                    // The click entered the switch and blocked repeat input.
+                    assertFalse(frontal.isEnabled)
+                }
                 assertTrue(control("Stop recording").isEnabled)
             }
         } finally {

@@ -295,7 +295,10 @@ class PerformanceTest : InstrumentationTestCase() {
             }
             val start = now()
             if (lock != null) {
-                instrumentation.cameraTap(a, "Lock focus and exposure")
+                instrumentation.cameraTap(
+                    a,
+                    if (lock) "Lock focus and exposure" else "Unlock focus and exposure",
+                )
                 ui { assertEquals(lock, a.controls.locked) }
             }
             Thread.sleep((start + 2400 - now()).coerceAtLeast(0))

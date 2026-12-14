@@ -168,7 +168,9 @@ fun Context.frontalToggle(
 }
 
 // Touch requires two taps to avoid a lens change from a stray thumb during REC.
-// Keyboard and accessibility activation still use the standard button click.
+// The detector calls performClick in onDoubleTap. Keyboard and accessibility
+// actions use ToggleButton's native click directly, covered by LayoutTest.
+@android.annotation.SuppressLint("ClickableViewAccessibility")
 private fun ToggleButton.requireDoubleTap() {
     val gesture =
         GestureDetector(
