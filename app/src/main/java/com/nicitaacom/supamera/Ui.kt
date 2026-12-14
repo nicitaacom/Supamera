@@ -283,39 +283,41 @@ class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
     }
 }
 
-fun Context.recordButton(recording: Boolean, click: () -> Unit): View {
+fun Context.captureButton(video: Boolean, recording: Boolean, click: () -> Unit): View {
     val button = row()
     button.background =
         if (recording) round(0xffcc2929.toInt(), 11, 0xffff7169.toInt())
         else round(0xee17181c.toInt(), 11, 0xe6ffffff.toInt())
-    val indicator =
-        View(this).apply { background = if (recording) round(WHITE, 2) else round(RED, 7) }
-    button.add(indicator, 12, 12)
+    if (video) {
+        val indicator =
+            View(this).apply { background = if (recording) round(WHITE, 2) else round(RED, 7) }
+        button.add(indicator, 12, 12)
+    } else {
+        button.add(ImageView(this).apply { setImageResource(R.drawable.shoot) }, 21, 21)
+    }
+    val title = if (!video) "SHOOT" else if (recording) "STOP" else "REC"
     button.add(
-        label(if (recording) "STOP" else "REC", 16f, WHITE, true).apply {
-            letterSpacing = .075f
+        label(title, if (video) 16f else 15f, WHITE, true).apply {
+            letterSpacing = if (video) .075f else .045f
             isSingleLine = true
             gravity = Gravity.CENTER
+            if (!video) {
+                maxWidth = dp(65)
+                setAutoSizeTextTypeUniformWithConfiguration(
+                    10,
+                    15,
+                    1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP,
+                )
+            }
         },
-        gap = 9,
+        gap = if (video) 9 else 6,
     )
-    button.action(if (recording) "Stop recording" else "Record", click)
+    button.action(
+        if (!video) "Take photo" else if (recording) "Stop recording" else "Record",
+        click,
+    )
     return button
-}
-
-class PhotoShutter(ctx: Context) : View(ctx) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    override fun onDraw(c: Canvas) {
-        val r = min(width, height) * .47f
-        c.translate(width * .5f, height * .5f)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = r * .067f
-        p.color = WHITE
-        c.drawCircle(0f, 0f, r, p)
-        p.style = Paint.Style.FILL
-        c.drawCircle(0f, 0f, r * .84f, p)
-    }
 }
 
 class Sheet(

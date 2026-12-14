@@ -52,6 +52,13 @@ class LayoutTest : InstrumentationTestCase() {
             Thread.sleep(1050)
             ui {
                 assertEquals(0, count.getInt(a))
+                a.mode(false)
+                a.ready(a.lens)
+                control("Take photo").performClick()
+                assertEquals(3, count.getInt(a))
+                control("Take photo").performClick()
+                assertEquals(0, count.getInt(a))
+                a.mode(true)
                 a.started(a.route())
                 a.warning("Control unavailable on this lens")
                 assertTrue(control("Stop recording").isEnabled)
@@ -191,20 +198,25 @@ class LayoutTest : InstrumentationTestCase() {
             ui {
                 val root = a.finder.parent as android.view.ViewGroup
                 val hud = root.getChildAt(root.childCount - 1) as android.view.ViewGroup
+                val label =
+                    if (!a.video) "Take photo" else if (recording) "Stop recording" else "Record"
                 val button =
                     (0 until hud.childCount)
                         .map { hud.getChildAt(it) }
-                        .first {
-                            it.contentDescription == if (recording) "Stop recording" else "Record"
-                        } as android.view.ViewGroup
+                        .first { it.contentDescription == label } as ViewGroup
                 assertEquals(a.dp(12), hud.width - button.right)
                 assertEquals(a.dp(12), hud.height - button.bottom)
-                assertTrue(button.width > button.height * 1.8f)
+                assertEquals(a.dp(104), button.width)
+                assertEquals(a.dp(54), button.height)
+                val title = button.getChildAt(1) as android.widget.TextView
                 assertEquals(
-                    if (recording) "STOP" else "REC",
-                    (button.getChildAt(1) as android.widget.TextView).text.toString(),
+                    if (!a.video) "SHOOT" else if (recording) "STOP" else "REC",
+                    title.text.toString(),
                 )
-                assertEquals(a.dp(12), button.getChildAt(0).width)
+                assertTrue(title.paint.measureText(title.text.toString()) <= title.width + 1)
+                val icon = button.getChildAt(0)
+                assertEquals(a.dp(if (a.video) 12 else 21), icon.width)
+                if (!a.video) assertNotNull((icon as android.widget.ImageView).drawable)
                 if (!recording) {
                     val stamp = hud.findViewWithTextTag("Timestamp settings")
                     assertEquals(button.right, stamp.right)
@@ -260,6 +272,12 @@ class LayoutTest : InstrumentationTestCase() {
             }
             checkRecordLayout(false, false)
             save("main", a.finder.parent as View)
+            ui { a.mode(false) }
+            checkRecordLayout(false, false)
+            save("photo", a.finder.parent as View)
+            checkRecordLayout(false, true)
+            ui { a.mode(true) }
+            checkRecordLayout(false, false)
             ui { (a.finder.parent as View).findViewWithTextTag("Skin").performClick() }
             checkFrontal(showExample = true)
             checkRecordLayout(true, false)
@@ -361,6 +379,7 @@ class LayoutTest : InstrumentationTestCase() {
                 looks.dismiss()
                 a.mode(false)
             }
+            checkRecordLayout(false, false)
             save("photo-wide", a.finder.parent as View)
             checkFrontal()
             ui { a.mode(true) }

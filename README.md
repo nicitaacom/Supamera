@@ -4,7 +4,7 @@ Supamera is a Kotlin camera app for Android 11 and newer. It uses Camera2, OpenG
 
 [Portrait](docs/main.png) · [Landscape](docs/wide.png) · [Minimalist](docs/minimal.png) · [Settings](docs/settings.png) · [Video format](docs/format.png) · [SVG logo](art/Supamera.svg)
 
-[Frontal](docs/frontal.png) · [Photo](docs/photo-wide.png) · [Recording](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
+[Frontal](docs/frontal.png) · [Photo portrait](docs/photo.png) · [Photo landscape](docs/photo-wide.png) · [Recording](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
 
 [Winter portrait](docs/stamped.png) · [Winter landscape](docs/stamp-wide.png) · [Halloween portrait](docs/halloween.png) · [Halloween landscape](docs/halloween-wide.png) · [Halloween settings](docs/halloween-sheet.png)
 
@@ -17,7 +17,7 @@ These layout previews use a synthetic landscape on the SHARK 9. The app opens th
 3. Scroll the thumbnails horizontally in portrait or vertically in landscape. The look nearest the center applies immediately and stays selected for capture. You can also tap a thumbnail. Try Food for a warm meal, Skin for portraits or Sunset for evening light. Tap the active look to adjust it or save a profile. For neutral color, select Natural and set AWB → Light source to Automatic. To undo edits to Natural, tap its thumbnail again and choose **Reset look**.
 4. Tap **REC** in the bottom right. **Double-tap the viewfinder while recording** to switch between the rear and front cameras. Double-tap again to return. A single tap still focuses. The picture briefly holds while the phone opens the other camera. Audio, the recording timer and the selected look continue in one video. The same button becomes **STOP**, with pause and resume to its left. Leaving capture stops the take.
 5. The finished recording renders in the background. The gallery shows saved media and can retry interrupted renders. The temporary source is private and is removed after a successful save. Supamera writes one finished video directly to a hidden gallery entry, verifies it, then publishes it. Recording stops early if the estimated export would use up the remaining space. Keep room for the original and the finished file.
-6. Choose **Photo** to take a full-resolution picture. The white shutter is in the same corner. Use the timer icon for delayed captures and three-photo bursts. The gallery can import selected files, apply a look, adjust color, center crop and trim clips. Edits save a copy.
+6. Choose **Photo** and tap **SHOOT** beside the [white circle-plus icon](art/shoot.svg). It occupies the same bottom-right rectangle as REC. Use the timer icon for delayed captures and three-photo bursts. The gallery can import selected files, apply a look, adjust color, center crop and trim clips. Edits save a copy.
 
 ## Frame rate and preview
 

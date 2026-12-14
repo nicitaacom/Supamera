@@ -1256,13 +1256,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val captureWidth = 104
         val captureHeight = 54
         val inset = 12
-        val captureView =
-            if (video) {
-                recordButton(recording) { capture() }
-            } else {
-                PhotoShutter(this).apply { action("Take photo") { capture() } }
-            }
-        if (decorated && video) {
+        val captureView = captureButton(video, recording) { capture() }
+        if (decorated) {
             captureView.background =
                 round(
                     if (theme == Season.NEW_YEAR) 0xff682034.toInt() else 0xff893608.toInt(),
