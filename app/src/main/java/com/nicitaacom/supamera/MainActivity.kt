@@ -59,6 +59,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         get() = lens.rotation(displayDegrees)
 
     private var lastRotationCheck = 0L
+    private var displayHz = 0f
 
     lateinit var finder: TextureView
     lateinit var overlay: FinderOverlay
@@ -70,6 +71,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var shutterText: TextView? = null
     private var rail: ZoomRail? = null
     private var lock: Glyph? = null
+    private var pauseButton: Glyph? = null
     private var preview: Preview? = null
     private var cameraSurface: SurfaceTexture? = null
     private var active = false
@@ -223,7 +225,9 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     if (active && now - lastRotationCheck >= 100) {
                         lastRotationCheck = now
                         preview?.rotation = rotation
+                        displayHz = display?.refreshRate ?: 0f
                     }
+                    if (active && displayHz > 0) RenderService.pacing.presented(now, displayHz)
                 }
 
                 override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
@@ -337,6 +341,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
 
     override fun onPause() {
         active = false
+        RenderService.pacing.reset()
         if (::camera.isInitialized) {
             prepared = false
             cancelCountdown()
@@ -474,7 +479,6 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         this.lens = lens
         this.controls = controls
         layoutHud()
-        showTimer()
     }
 
     fun mode(v: Boolean) {
@@ -804,7 +808,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private val clock =
         object : Runnable {
             override fun run() {
-                if (!recording) return
+                if (!recording || paused) return
                 val elapsed = showTimer()
                 if (
                     !pending &&
@@ -812,14 +816,18 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 ) {
                     toast("Recording stopped to leave room for the finished video")
                     capture()
-                } else main.postDelayed(this, 450)
+                } else {
+                    val sinceStart = SystemClock.elapsedRealtime() - startedAt
+                    main.postDelayed(this, 1000 - sinceStart % 1000)
+                }
             }
         }
 
     private fun pause() {
         if (pending || switchingLens) return
         pending = true
-        camera.pause(!paused) { ok ->
+        camera.pause(!paused) result@{ ok ->
+            if (!recording || !active) return@result
             pending = false
             if (ok) {
                 val now = SystemClock.elapsedRealtime()
@@ -829,7 +837,13 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     capturedStamp = capturedStamp?.resumed(pauseAt - startedAt, now - pauseAt)
                     startedAt += now - pauseAt
                 }
-                layoutHud()
+                pauseButton?.apply {
+                    name = if (paused) "play" else "pause"
+                    contentDescription = if (paused) "Resume recording" else "Pause recording"
+                    invalidate()
+                }
+                main.removeCallbacks(clock)
+                if (paused) showTimer() else clock.run()
             } else toast("Pause unavailable")
         }
     }
@@ -985,11 +999,21 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val ah = if (wide) h else h - dp(82)
         val fw = min(aw, (ah * aspect).roundToInt()).coerceAtLeast(1)
         val fh = min(ah, (fw / aspect).roundToInt()).coerceAtLeast(1)
+        val left = (aw - fw) / 2
+        val offsetY = (ah - fh) / 2
         for (v in listOf(finder, overlay)) {
+            val old = v.layoutParams as? FrameLayout.LayoutParams
+            if (
+                old?.width == fw &&
+                    old.height == fh &&
+                    old.leftMargin == left &&
+                    old.topMargin == offsetY
+            )
+                continue
             v.layoutParams =
                 FrameLayout.LayoutParams(fw, fh).apply {
-                    leftMargin = (aw - fw) / 2
-                    topMargin = (ah - fh) / 2
+                    leftMargin = left
+                    topMargin = offsetY
                 }
         }
         preview?.rotation = rotation
@@ -998,6 +1022,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         hud.removeAllViews()
         rail = null
         lock = null
+        pauseButton = null
         isoText = null
         shutterText = null
         val top = Gravity.TOP or Gravity.LEFT
@@ -1279,7 +1304,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         )
         if (!recording && RenderService.busy)
             message(RenderService.message.ifEmpty { "Rendering…" })
-        if (recording && paused) message("Ⅱ   Paused")
+        if (recording && (paused || main.hasCallbacks(clock))) showTimer()
         if (countdown > 0) message(countdown.toString())
         // Anchor the entire hit target to the safe bottom-right corner. Changing the
         // controls, film strip, or recording state must never move it under the thumb.
@@ -1306,6 +1331,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                         pause()
                     }
                     .apply { background = round(SHADE, 12, 0x55ffffff) }
+            pauseButton = pauseView
             hud.place(pauseView, pauseWidth, captureHeight, corner, pauseInset, inset)
             if (recordSwitch) {
                 val control = frontalToggle(true, lens.front, accent, RAISED, duringTake = true)

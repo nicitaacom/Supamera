@@ -238,6 +238,7 @@ class Movie(private val ctx: Context) {
                 }
             }
             var tick = 0L
+            var lastFrameMs = 0L
             fun time() = tick * 1_000_000L / fps
             var lastProgress = -1
             val crop =
@@ -273,6 +274,11 @@ class Movie(private val ctx: Context) {
                 if (percent != lastProgress) {
                     lastProgress = percent
                     progress(percent)
+                }
+                if (time() < duration) {
+                    val wait = RenderService.pacing.delayMs(SystemClock.uptimeMillis(), lastFrameMs)
+                    if (wait > 0) Thread.sleep(wait)
+                    lastFrameMs = SystemClock.uptimeMillis()
                 }
             }
             var inputEnded = false

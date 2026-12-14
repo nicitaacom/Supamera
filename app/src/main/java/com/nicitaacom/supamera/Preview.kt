@@ -151,6 +151,8 @@ class Preview(
                     motionInput = true,
                     previous = previous,
                 )
+                live.prepare()
+                glFlush()
                 schedule()
                 return
             } catch (_: Exception) {

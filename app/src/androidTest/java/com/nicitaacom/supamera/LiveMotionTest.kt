@@ -63,6 +63,7 @@ class LiveMotionTest : InstrumentationTestCase() {
                                         true,
                                         previous,
                                     )
+                                    motion.prepare()
                                     var step = 0
                                     while (motion.hasWork) {
                                         motion.present(
@@ -138,15 +139,19 @@ class LiveMotionTest : InstrumentationTestCase() {
                         motion.reset()
                         var tick = 0
                         val positions = mutableListOf<Double>()
-                        repeat(3) { i ->
+                        fun stage(i: Int) {
                             motion.stage(w, h, 0, false, grade, (i + 1) * 33333333L)
                             glClearColor(.02f, .1f, .2f, .09f)
                             glClear(GL_COLOR_BUFFER_BIT)
                             glEnable(GL_SCISSOR_TEST)
-                            glScissor(80 + 16 * i, 110, 120, 140)
+                            glScissor(80 + 16 * i + if (i == 2) 8 else 0, 110, 120, 140)
                             glClearColor(.95f, .8f, .3f, .79f)
                             glClear(GL_COLOR_BUFFER_BIT)
                             glDisable(GL_SCISSOR_TEST)
+                            motion.prepare()
+                        }
+                        repeat(2) { i ->
+                            stage(i)
                             while (motion.hasWork) {
                                 motion.present(w, h, ++tick * 1_000_000_000L / hz, hz, target)
                                 row.clear()
@@ -160,6 +165,9 @@ class LiveMotionTest : InstrumentationTestCase() {
                                     weight += x * intensity
                                 }
                                 positions.add(kotlin.math.round(weight / mass * 10) / 10.0)
+                                // Queue the third camera exposure while the second
+                                // is still being interpolated, as on a loaded device.
+                                if (tick == 2) stage(2)
                             }
                         }
                         instrumentation.sendStatus(
@@ -169,6 +177,18 @@ class LiveMotionTest : InstrumentationTestCase() {
                             },
                         )
                         assertEquals(1 + 2 * hz / 30, positions.size)
+                        val steps = hz / 30
+                        for ((index, x) in positions.withIndex()) {
+                            val expected =
+                                if (index <= steps) 139.5 + 16.0 * index / steps
+                                else 155.5 + 24.0 * (index - steps) / steps
+                            assertEquals(
+                                "Pending exposure changed active motion at $hz Hz",
+                                expected,
+                                x,
+                                1.0,
+                            )
+                        }
                         assertTrue(
                             "Motion stuck or reversed",
                             positions.zipWithNext { a, b -> b - a }.all { it > .1 },

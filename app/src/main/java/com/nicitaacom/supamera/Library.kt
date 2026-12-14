@@ -257,7 +257,9 @@ fun decodePhoto(source: ImageDecoder.Source, limit: Int = 5000): Bitmap =
     }
 
 fun renderPhoto(ctx: Context, bmp: Bitmap, g: Grade, aspect: Float = 0f): Bitmap {
-    Egl().use {
+    // A full-size still may contain many more pixels than the viewfinder.
+    // Let queued screen work run first while this offscreen pass completes.
+    Egl(background = true).use {
         val w = bmp.width
         val h = bmp.height
         val ow = if (aspect == 0f) w else min(w, (h * aspect).roundToInt())

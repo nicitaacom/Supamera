@@ -46,7 +46,7 @@ class PerformanceTest : InstrumentationTestCase() {
         res: Int = 1080,
         decorated: Boolean = false,
         beforePress: () -> Unit = {},
-        duringTake: () -> Unit = {},
+        duringTake: (PerformanceFixture) -> Unit = {},
     ) {
         val ctx = instrumentation.targetContext
         Settings(ctx).apply {
@@ -112,7 +112,7 @@ class PerformanceTest : InstrumentationTestCase() {
                         "Theme ${a.decoration}, stamp on, histogram on, edge enhancement off supported ${a.lens.canDisableEdges}, recording guides hidden"
                     )
                 }
-            duringTake()
+            duringTake(a)
             Thread.sleep((start + 3200 - now()).coerceAtLeast(0))
             val stop = now()
             ui { tap("Stop recording") }
@@ -128,6 +128,14 @@ class PerformanceTest : InstrumentationTestCase() {
                 assertFalse(a.route().plan.input.fast)
                 val run = all.filter { it in start + 550..stop }
                 assertTrue("Recording preview fell below 30 fps", run.size >= 77)
+                val before = all.filter { it in press - 1500 until press }
+                assertTrue(
+                    "Stall before REC",
+                    before.zipWithNext { l, r -> r - l }.all { it < 100 },
+                )
+                assertTrue("Stall during REC", run.zipWithNext { l, r -> r - l }.all { it < 100 })
+                if ((a.display?.refreshRate ?: 0f) >= 89f)
+                    assertTrue("Preview below 75 fps before REC", before.size >= 112)
                 if (decorated && (a.display?.refreshRate ?: 0f) >= 89f)
                     assertTrue("90Hz recording preview dipped below 75 fps", run.size >= 199)
                 assertTrue(
@@ -153,11 +161,17 @@ class PerformanceTest : InstrumentationTestCase() {
                 }
                 rates("encoded", times)
                 assertTrue(times.size >= 60)
+                if (useRegularVideoSession && a.savedRoute?.resumesUs?.isEmpty() == true) {
+                    assertTrue(
+                        "Unexpected source frame gap",
+                        times.zipWithNext { l, r -> r - l }.all { it in 1..67 },
+                    )
+                }
             } finally {
                 e.release()
             }
             if (decorated) {
-                val route = a.route()
+                val route = checkNotNull(a.savedRoute)
                 if (look.night) compareShadows(clip, a.grade())
                 val out = File.createTempFile("private-stamped", ".mp4", ctx.cacheDir)
                 try {
@@ -171,6 +185,8 @@ class PerformanceTest : InstrumentationTestCase() {
                                     route.codec,
                                     route.bitrate,
                                     a.grade(),
+                                    resumesUs = route.resumesUs,
+                                    inputFps = route.plan.input.fps,
                                     timestamp = a.prefs.timestamp.capture(),
                                 ),
                             )
@@ -551,13 +567,50 @@ class PerformanceTest : InstrumentationTestCase() {
 
     fun testNight() = runTake(STOCK.single { it.night }, decorated = true)
 
-    fun testTakeDuringExport() {
+    fun testPauseControls() {
+        runTake(
+            STOCK.first(),
+            decorated = true,
+            duringTake = { a ->
+                Thread.sleep(800)
+                lateinit var stop: View
+                fun button(label: String): View {
+                    val root = a.finder.parent as ViewGroup
+                    val hud = root.getChildAt(root.childCount - 1) as ViewGroup
+                    return (0 until hud.childCount)
+                        .map { hud.getChildAt(it) }
+                        .first { it.contentDescription == label }
+                }
+                ui {
+                    stop = button("Stop recording")
+                    button("Pause recording").performClick()
+                }
+                Thread.sleep(500)
+                ui {
+                    assertSame("Pause rebuilt STOP", stop, button("Stop recording"))
+                    button("Resume recording").performClick()
+                }
+                Thread.sleep(500)
+                ui {
+                    assertSame("Resume rebuilt STOP", stop, button("Stop recording"))
+                    assertTrue(button("Pause recording").isEnabled)
+                }
+            },
+        )
+    }
+
+    fun testTakeDuringExport() = takeDuringExport(STOCK[2], 60)
+
+    fun testNightDuringExport() = takeDuringExport(STOCK.single { it.night }, 90)
+
+    private fun takeDuringExport(look: Look, fps: Int) {
         val ctx = instrumentation.targetContext
         val from = File.createTempFile("pattern", ".mp4", ctx.cacheDir)
         val to = File.createTempFile("export", ".mp4", ctx.cacheDir)
         val ready = CountDownLatch(1)
         val progress = AtomicInteger(-1)
-        val job = Export(Format(1080, 60), Codec.HEVC, 8_000_000, Grade(STOCK[2], true, true))
+        val job =
+            Export(Format(1080, fps), Codec.HEVC, 8_000_000, Grade(look, true, true, denoise = 1))
         val export = FutureTask {
             Movie(ctx).render(from, to, job) { percent ->
                 if (progress.get() < 0) {
@@ -586,7 +639,7 @@ class PerformanceTest : InstrumentationTestCase() {
         try {
             syntheticClip(from, seconds = 4)
             runTake(
-                STOCK[2],
+                look,
                 fast = true,
                 beforePress = {
                     Thread(export).start()
@@ -607,7 +660,7 @@ class PerformanceTest : InstrumentationTestCase() {
             )
             val result = export.get(16, TimeUnit.SECONDS)
             report("Resumed export finished at ${result.rate} fps")
-            assertEquals(240, result.frames)
+            assertEquals(fps * 4, result.frames)
         } finally {
             export.cancel(true)
             from.delete()

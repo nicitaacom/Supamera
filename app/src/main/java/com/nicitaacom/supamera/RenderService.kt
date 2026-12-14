@@ -119,6 +119,7 @@ class RenderService : Service() {
         @Volatile var message = ""
         @Volatile var busy = false
         @Volatile var capturing = false
+        internal val pacing = ExportPacing()
         var notifyUi: ((String, Boolean) -> Unit)? = null
 
         fun pending(c: Context) = records(c.filesDir)

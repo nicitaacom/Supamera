@@ -14,7 +14,9 @@ internal class LiveMotion(context: Context) : Closeable {
     private var frames = emptyArray<Frame>()
     private val candidates = Frame(64, 64)
     private val groups = Frame(8, 8)
-    private val pan = Frame(1, 1)
+    private var pan = Frame(1, 1)
+    private var pendingPan = Frame(1, 1)
+    private var panReady = false
     private var older = 0
     private var latest = 1
     private var pending = 2
@@ -51,6 +53,7 @@ internal class LiveMotion(context: Context) : Closeable {
             lastGrade = grade
         }
         inputNs = ns
+        panReady = false
         ready = true
         frames[pending].target()
         return if (grade.look.night && lastNs > 0L && ns - lastNs in 1..80_000_000L)
@@ -65,6 +68,34 @@ internal class LiveMotion(context: Context) : Closeable {
         lastNs = 0L
         lastVsync = 0L
         remainder = 0.0
+        period = 0L
+        slowTicks = 0
+        panReady = false
+    }
+
+    // Submit the expensive match when the exposure arrives. Keep the result
+    // separate until the display has finished showing the previous pair.
+    fun prepare() {
+        val gap = inputNs - lastNs
+        if (!ready || lastNs == 0L || gap !in 6_000_000..48_000_000 || gap <= period) return
+        match(frames[latest], frames[pending], pendingPan)
+        panReady = true
+    }
+
+    private fun match(a: Frame, b: Frame, output: Frame) {
+        candidates.target()
+        flow.use()
+        flow.bind("prevFrame", a.id)
+        flow.bind("nextFrame", b.id, 1)
+        flow.xy("pixel", 1f / a.w, 1f / a.h)
+        flow.draw()
+        minimum.use()
+        groups.target()
+        minimum.bind("candidates", candidates.id)
+        minimum.draw()
+        output.target()
+        minimum.bind("candidates", groups.id)
+        minimum.draw()
     }
 
     // Consume every pair at the display cadence. If the screen slows down,
@@ -102,20 +133,11 @@ internal class LiveMotion(context: Context) : Closeable {
             steps = wanted.roundToInt().coerceIn(1, 8)
             remainder = if (change && ratio > 1 && ratio < 8) wanted - steps else 0.0
             if (steps > 1) {
-                val a = frames[older]
-                candidates.target()
-                flow.use()
-                flow.bind("prevFrame", a.id)
-                flow.bind("nextFrame", frames[latest].id, 1)
-                flow.xy("pixel", 1f / a.w, 1f / a.h)
-                flow.draw()
-                minimum.use()
-                groups.target()
-                minimum.bind("candidates", candidates.id)
-                minimum.draw()
-                pan.target()
-                minimum.bind("candidates", groups.id)
-                minimum.draw()
+                if (panReady) {
+                    val oldPan = pan
+                    pan = pendingPan
+                    pendingPan = oldPan
+                } else match(frames[older], frames[latest], pan)
             }
         }
         step += if (ready && elapsed > screenPeriod * 1.7) 2 else 1
@@ -136,6 +158,7 @@ internal class LiveMotion(context: Context) : Closeable {
         frames.forEach { it.close() }
         frames = emptyArray()
         pan.close()
+        pendingPan.close()
         groups.close()
         candidates.close()
     }
