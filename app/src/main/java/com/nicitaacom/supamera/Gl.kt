@@ -10,7 +10,10 @@ import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-class Egl(window: Surface? = null) : Closeable {
+internal const val EGL_CONTEXT_PRIORITY_LEVEL_IMG = 0x3100
+internal const val EGL_CONTEXT_PRIORITY_LOW_IMG = 0x3103
+
+class Egl(window: Surface? = null, background: Boolean = false) : Closeable {
     private val d = EGL14.eglGetDisplay(0)
     private val ctx: EGLContext
     private val target: EGLSurface
@@ -37,14 +40,29 @@ class Egl(window: Surface? = null) : Closeable {
                 EGL14.EGL_NONE,
             )
         check(EGL14.eglChooseConfig(d, attrs, 0, config, 0, 1, IntArray(1), 0) && config[0] != null)
+        fun create(attributes: IntArray) =
+            EGL14.eglCreateContext(d, config[0], EGL14.EGL_NO_CONTEXT, attributes, 0)
+        // Ask the driver to schedule the viewfinder ahead of offline video work.
+        // Some drivers advertise context priority but reject the optional attribute.
+        val low =
+            if (
+                background &&
+                    EGL14.eglQueryString(d, EGL14.EGL_EXTENSIONS)
+                        ?.contains("EGL_IMG_context_priority") == true
+            ) {
+                create(
+                    intArrayOf(
+                        EGL14.EGL_CONTEXT_CLIENT_VERSION,
+                        3,
+                        EGL_CONTEXT_PRIORITY_LEVEL_IMG,
+                        EGL_CONTEXT_PRIORITY_LOW_IMG,
+                        EGL14.EGL_NONE,
+                    )
+                )
+            } else null
         ctx =
-            EGL14.eglCreateContext(
-                d,
-                config[0],
-                EGL14.EGL_NO_CONTEXT,
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE),
-                0,
-            )
+            low?.takeUnless { it == EGL14.EGL_NO_CONTEXT }
+                ?: create(intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE))
         target =
             if (window == null)
                 EGL14.eglCreatePbufferSurface(

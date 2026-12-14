@@ -9,7 +9,7 @@ import android.test.InstrumentationTestCase
 import java.io.File
 import kotlin.math.*
 
-internal fun syntheticClip(input: File, rotation: Int = 0, rate: Int = 24) {
+internal fun syntheticClip(input: File, rotation: Int = 0, rate: Int = 24, seconds: Int = 1) {
     val enc = MediaCodec.createEncoderByType("video/avc")
     val fmt = MediaFormat.createVideoFormat("video/avc", 1280, 720)
     fmt.setInteger(
@@ -44,14 +44,14 @@ internal fun syntheticClip(input: File, rotation: Int = 0, rate: Int = 24) {
     try {
         enc.start()
         Egl(s).use { egl ->
-            repeat(rate) { i ->
+            repeat(rate * seconds) { i ->
                 drain(false)
                 screen(1280, 720)
                 glDisable(GL_SCISSOR_TEST)
                 glClearColor(.05f, .15f, .35f, 1f)
                 glClear(GL_COLOR_BUFFER_BIT)
                 glEnable(GL_SCISSOR_TEST)
-                glScissor(80 + 16 * i, 300, 120, 120)
+                glScissor(80 + 16 * (i % rate), 300, 120, 120)
                 glClearColor(.9f, .8f, .3f, 1f)
                 glClear(GL_COLOR_BUFFER_BIT)
                 glDisable(GL_SCISSOR_TEST)

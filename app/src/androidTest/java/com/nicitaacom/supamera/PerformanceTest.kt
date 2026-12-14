@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.opengl.EGL14
 import android.os.Bundle
 import android.os.SystemClock
 import android.test.InstrumentationTestCase
@@ -179,6 +180,11 @@ class PerformanceTest : InstrumentationTestCase() {
                 }
             }
         } finally {
+            if (a.clip == null) {
+                a.camera.stop()
+                val deadline = now() + 3000
+                while (a.clip == null && now() < deadline) a.events.poll(100, TimeUnit.MILLISECONDS)
+            }
             ui {
                 a.prefs.speed = false
                 a.prefs.height = 1080
@@ -484,18 +490,41 @@ class PerformanceTest : InstrumentationTestCase() {
         val job = Export(Format(1080, 60), Codec.HEVC, 8_000_000, Grade(STOCK[2], true, true))
         val export = FutureTask {
             Movie(ctx).render(from, to, job) { percent ->
+                if (progress.get() < 0) {
+                    val d = EGL14.eglGetCurrentDisplay()
+                    val priority = IntArray(1)
+                    if (
+                        EGL14.eglQueryString(d, EGL14.EGL_EXTENSIONS)
+                            ?.contains("EGL_IMG_context_priority") == true &&
+                            EGL14.eglQueryContext(
+                                d,
+                                EGL14.eglGetCurrentContext(),
+                                EGL_CONTEXT_PRIORITY_LEVEL_IMG,
+                                priority,
+                                0,
+                            )
+                    ) {
+                        report(
+                            "Low GPU priority for export: ${priority[0] == EGL_CONTEXT_PRIORITY_LOW_IMG}"
+                        )
+                    }
+                }
                 progress.set(percent)
                 if (percent >= 5) ready.countDown()
             }
         }
         try {
-            syntheticClip(from)
+            syntheticClip(from, seconds = 4)
             runTake(
                 STOCK[2],
                 fast = true,
                 beforePress = {
                     Thread(export).start()
                     assertTrue("Background export did not start", ready.await(8, TimeUnit.SECONDS))
+                    // Include sustained GPU contention in the preview measurement.
+                    val deadline = now() + 1350
+                    while (progress.get() < 65 && now() < deadline) Thread.sleep(10)
+                    report("Synthetic export reached ${progress.get()}% before REC")
                 },
                 duringTake = {
                     Thread.sleep(400)
@@ -508,7 +537,7 @@ class PerformanceTest : InstrumentationTestCase() {
             )
             val result = export.get(16, TimeUnit.SECONDS)
             report("Resumed export finished at ${result.rate} fps")
-            assertEquals(60, result.frames)
+            assertEquals(240, result.frames)
         } finally {
             export.cancel(true)
             from.delete()

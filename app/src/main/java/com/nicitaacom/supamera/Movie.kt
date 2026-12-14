@@ -152,7 +152,7 @@ class Movie(private val ctx: Context) {
             enc.configure(outputFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             sink = enc.createInputSurface()
             enc.start()
-            val display = Egl(sink)
+            val display = Egl(sink, background = true)
             egl = display
             val stream = External()
             external = stream
