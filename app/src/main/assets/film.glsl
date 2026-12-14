@@ -14,7 +14,9 @@ uniform sampler3D cube;
 uniform vec2 pixel;
 uniform vec4 balance, tone, glow, damage, options, guide, transform;
 uniform float time,defocus,denoise;
+uniform float motionInput;
 const vec3 weights = vec3(.2126,.7152,.0722);
+#include "gate.glsl"
 
 float random(vec2 p) {
     vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -126,15 +128,15 @@ void main() {
             c+=damage.y*(1.-smoothstep(.0001,.001,abs(x-uv.x)))*.65;
         }
         c=mix(inputColor,c,options.x);
-        if(damage.z>.5) {
-            vec2 corner=max(radius-vec2(.87,.86),0.);
-            float gate=length(corner*vec2(1.,.8));
-            c*=1.-smoothstep(.079,.085,gate);
-            if(damage.z>1.5 && abs(uv.x-.039)<.019 && abs(uv.y-.54)<.052) c=vec3(.99,.97,.9);
-        }
+        if(motionInput<.5) c=filmGate(c,uv,damage.z);
     }
     if(guide.y>.5 && max(inputColor.r,max(inputColor.g,inputColor.b))>.97 &&
         fract((gl_FragCoord.x+gl_FragCoord.y)/14.)<.48) c*=.74;
     if(guide.x>.5) c*=1.-.27*smoothstep(.073,.135,edge)*(1.-smoothstep(.73,.96,lum));
     color=vec4(clamp(c,0.,1.),1.);
+#ifdef LIVE_CAMERA
+    // The preview's intermediate texture can carry clean luminance in alpha.
+    // Grain, overlays and horizontal tape jitter must never drive the pan estimate.
+    if(motionInput>.5) color.a=dot(vhs>0. ? src(uv) : inputColor,weights);
+#endif
 }

@@ -5,23 +5,16 @@ import java.io.Closeable
 import kotlin.math.*
 
 // Three reusable surfaces: the current pair plus one incoming camera frame.
-// Sampling and warping stay on the GPU. New camera frames can replace a pending
+// Sampling and pan estimation stay on the GPU. New camera frames can replace a pending
 // one, so slow screens never accumulate a queue of old pictures.
 internal class LiveMotion(context: Context) : Closeable {
     private val flow = context.shader("live_flow")
-    private val warp = context.shader("interpolate")
-    private val copy =
-        Program(
-            """#version 300 es
-precision highp float;
-in vec2 uv;
-out vec4 color;
-uniform sampler2D image;
-void main(){color=texture(image,uv);}
-"""
-        )
+    private val minimum = context.shader("live_min")
+    private val warp = context.shader("live_pan")
     private var frames = emptyArray<Frame>()
-    private var field: Frame? = null
+    private val candidates = Frame(64, 64)
+    private val groups = Frame(8, 8)
+    private val pan = Frame(1, 1)
     private var older = 0
     private var latest = 1
     private var pending = 2
@@ -45,9 +38,9 @@ void main(){color=texture(image,uv);}
         val x = max(1, (w * scale).roundToInt())
         val y = max(1, (h * scale).roundToInt())
         if (frames.isEmpty() || frames[0].w != x || frames[0].h != y) {
-            close()
+            reset()
+            frames.forEach { it.close() }
             frames = Array(3) { Frame(x, y) }
-            field = Frame(max(8, x / 16), max(8, y / 16))
         }
         if (angle != lastAngle || mirror != lastMirror || grade != lastGrade) {
             reset()
@@ -105,37 +98,40 @@ void main(){color=texture(image,uv);}
             remainder = if (change && ratio > 1 && ratio < 8) wanted - steps else 0.0
             if (steps > 1) {
                 val a = frames[older]
-                field!!.target()
+                candidates.target()
                 flow.use()
                 flow.bind("prevFrame", a.id)
                 flow.bind("nextFrame", frames[latest].id, 1)
                 flow.xy("pixel", 1f / a.w, 1f / a.h)
                 flow.draw()
+                minimum.use()
+                groups.target()
+                minimum.bind("candidates", candidates.id)
+                minimum.draw()
+                pan.target()
+                minimum.bind("candidates", groups.id)
+                minimum.draw()
             }
         }
         step += if (ready && elapsed > screenPeriod * 1.7) 2 else 1
         val b = frames[latest]
         if (target == null) screen(w, h) else target.target()
-        if (step >= steps) {
-            copy.use()
-            copy.bind("image", b.id)
-            copy.draw()
-        } else {
-            warp.use()
-            warp.bind("prevFrame", frames[older].id)
-            warp.bind("nextFrame", b.id, 1)
-            warp.bind("vectors", field!!.id, 2)
-            warp.xy("pixel", 1f / b.w, 1f / b.h)
-            warp.f("t", step.toFloat() / steps)
-            warp.draw()
-        }
+        warp.use()
+        warp.bind("prevFrame", frames[older].id)
+        warp.bind("nextFrame", b.id, 1)
+        warp.bind("pan", pan.id, 2)
+        warp.xy("pixel", 1f / b.w, 1f / b.h)
+        warp.f("gate", lastGrade!!.look.gate.toFloat())
+        warp.f("t", min(step, steps).toFloat() / steps)
+        warp.draw()
     }
 
     override fun close() {
         reset()
         frames.forEach { it.close() }
         frames = emptyArray()
-        field?.close()
-        field = null
+        pan.close()
+        groups.close()
+        candidates.close()
     }
 }

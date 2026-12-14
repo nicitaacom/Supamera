@@ -125,8 +125,14 @@ class Program(fragment: String) {
     }
 }
 
-fun Context.shader(name: String) =
-    Program(assets.open("$name.glsl").bufferedReader().use { it.readText() })
+private fun Context.shaderSource(name: String): String {
+    val source = assets.open("$name.glsl").bufferedReader().use { it.readText() }
+    val include = "#include \"gate.glsl\""
+    if (include !in source) return source
+    return source.replace(include, assets.open("gate.glsl").bufferedReader().use { it.readText() })
+}
+
+fun Context.shader(name: String) = Program(shaderSource(name))
 
 fun texture(type: Int = GL_TEXTURE_2D): Int {
     val result = IntArray(1)
@@ -266,7 +272,7 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
     private val program =
         if (!live) ctx.shader("film")
         else {
-            val shader = ctx.assets.open("film.glsl").bufferedReader().use { it.readText() }
+            val shader = ctx.shaderSource("film")
             Program(
                 shader
                     .replace(
@@ -285,9 +291,11 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
         time: Float,
         rotation: Int,
         mirror: Boolean,
+        motionInput: Boolean = false,
     ) {
         program.use()
         src.bindTransform(program, rotation, mirror)
+        program.f("motionInput", if (motionInput) 1f else 0f)
         draw(src.id, w, h, g, time)
     }
 

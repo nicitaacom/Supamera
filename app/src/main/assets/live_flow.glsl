@@ -1,41 +1,28 @@
 #version 300 es
 precision highp float;
-in vec2 uv;
 out vec4 color;
 uniform sampler2D prevFrame,nextFrame;
 uniform vec2 pixel;
 
-// One vector per small tile, once per camera pair. The live path samples
-// only a cross around each candidate so it never needs a full mip pyramid.
-float difference(vec2 p, vec2 offset) {
-    vec3 a=texture(prevFrame,p-offset).rgb;
-    vec3 b=texture(nextFrame,p+offset).rgb;
-    return abs(dot(a-b,vec3(.25,.625,.125)));
-}
-float cost(vec2 d,vec2 stepSize) {
-    vec2 shift=d*pixel*.5;
-    vec2 dx=vec2(stepSize.x,0.),dy=vec2(0.,stepSize.y);
-    return difference(uv,shift)+difference(uv+dx,shift)+difference(uv-dx,shift)
-        +difference(uv+dy,shift)+difference(uv-dy,shift)+dot(d,d)*.000028;
-}
+// One fragment per candidate camera translation, from -32 to +31 pixels.
+// Use the same well-spaced sample points for every candidate. A regular grid
+// can miss an entire narrow vertical light or line up with repeating textures.
 void main() {
-    vec2 delta=vec2(0.);
-    float error=0.;
-    float stride=16.;
-    for(int pass=0;pass<5;pass++){
-        vec2 spread=pixel*max(6.,stride);
-        error=cost(delta,spread);
-        vec2 winner=delta;
-        for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-            if(i==0 && j==0) continue;
-            vec2 test=delta+vec2(i,j)*stride;
-            float candidate=cost(test,spread);
-            if(candidate<error) {winner=test;error=candidate;}
-        }
-        delta=winner;
-        stride*=.5;
+    vec2 shift=floor(gl_FragCoord.xy)-32.;
+    vec2 delta=shift*pixel;
+    vec2 extent=max(vec2(.25),1.-66.*pixel);
+    float loss=0.;
+    for(int i=0;i<256;i++){
+        vec2 s=vec2(float(i)+.5,float((i*159)%256)+.5)/256.;
+        vec2 p=.5+(s-.5)*extent;
+        float a=texture(prevFrame,p).a;
+        float b=texture(nextFrame,p+delta).a;
+        loss+=abs(a-b);
     }
-    float gain=cost(vec2(0.),pixel*6.)-error;
-    float trust=(1.-smoothstep(.15,.55,error))*smoothstep(.04,.20,gain);
-    color=vec4((128.+delta*(4.*trust))/255.,trust,1.-smoothstep(.3,1.05,error));
+    // Favor a stationary frame in low light. Reject a large shift that only
+    // slightly improves a noisy match. Store two bytes of error in BA.
+    float cost=loss*255.+length(shift)*3.;
+    if(shift==vec2(0.)) cost=max(0.,cost*.96-24.);
+    cost=min(65535.,floor(cost+.5));
+    color=vec4(shift+128.,floor(cost/256.),mod(cost,256.))/255.;
 }

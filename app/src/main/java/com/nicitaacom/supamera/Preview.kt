@@ -148,6 +148,7 @@ class Preview(
                     (now - start) / 1000f,
                     angle,
                     flip,
+                    motionInput = true,
                 )
                 schedule()
                 return
