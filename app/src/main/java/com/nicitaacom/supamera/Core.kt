@@ -19,7 +19,11 @@ fun normalizeCameraCrop(m: FloatArray) {
     m[5] = -height
 }
 
-val RATES = listOf(24, 25, 30, 48, 50, 60, 120, 240)
+val RATES = listOf(24, 25, 30, 48, 50, 60, 90, 120, 240)
+
+fun fpsForDisplay(hz: Float) =
+    if (hz.isFinite() && hz > 0f) hz.roundToInt().coerceIn(30, 240) else 60
+
 val HEIGHTS = listOf(720, 1080, 1440, 2160)
 val COLORS = listOf("EECB8E", "FE0E00", "FE7903", "F8F403", "60FF00", "02C9B3", "D042F3")
 

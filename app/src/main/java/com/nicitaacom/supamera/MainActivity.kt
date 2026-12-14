@@ -251,6 +251,16 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         super.onResume()
         if (!::lens.isInitialized) return
         active = true
+        // Ask only for a faster same-resolution display mode while the camera is visible.
+        display?.let { screen ->
+            val fastest = screen.fastestMode()
+            if (window.attributes.preferredDisplayModeId != fastest.modeId)
+                window.attributes =
+                    window.attributes.apply {
+                        preferredDisplayModeId = fastest.modeId
+                        preferredRefreshRate = fastest.refreshRate
+                    }
+        }
         RenderService.notifyUi = { s, done ->
             if (done) {
                 toast(s)

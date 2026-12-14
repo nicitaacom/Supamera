@@ -45,10 +45,14 @@ private fun MainActivity.captureNote(): String {
     val r = route()
     val p = r.plan
     val info =
-        if (useRegularVideoSession && p.input.fps < p.output.fps)
-            "On this phone the regular camera mode keeps the preview smoother during recording."
-        else if (p.input.fps < p.output.fps) "Capture speed varies with lighting."
-        else "Actual capture speed varies with lighting. Missing frames are interpolated."
+        buildList {
+                add("Auto uses the screen’s ${prefs.displayFps} Hz maximum.")
+                if (p.output.fps > prefs.displayFps)
+                    add(
+                        "This screen cannot show every frame at normal speed. Use slower playback to see the extra frames."
+                    )
+            }
+            .joinToString(" ")
     val size = (r.bitrate + prefs.audio * 1000) * 60.0 / 8e6
     return "Capture target   ${p.input.summary}\nSaved video   ${p.output.summary} · ${r.codec.title}\n${"%.1f".format(r.bitrate/1e6)} Mb/s  ·  about ${size.roundToInt()} MB/min\n\n${p.note} $info"
         .trim()
@@ -88,8 +92,10 @@ fun MainActivity.formatMenu(clip: Boolean = video) {
         p.height = it.dropLast(1).toInt()
         refresh()
     }
-    d.pick("Frame rate", "${p.fps} fps", RATES.map { "$it fps" }) {
-        p.fps = it.substringBefore(' ').toInt()
+    val auto = "Auto · ${p.displayFps} fps"
+    val rates = (RATES + p.displayFps).distinct().sorted().map { "$it fps" }
+    d.pick("Frame rate", if (p.autoFps) auto else "${p.fps} fps", listOf(auto) + rates) {
+        if (it == auto) p.useDisplayFps() else p.fps = it.substringBefore(' ').toInt()
         refresh()
     }
     d.pick(

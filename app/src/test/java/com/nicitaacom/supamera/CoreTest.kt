@@ -63,6 +63,14 @@ class CoreTest {
     }
 
     @Test
+    fun screenRateDefaults() {
+        for (hz in listOf(60, 90, 120, 144, 165, 240)) assertEquals(hz, fpsForDisplay(hz.toFloat()))
+        assertEquals(60, fpsForDisplay(59.94f))
+        assertEquals(90, fpsForDisplay(89.98f))
+        assertEquals(60, fpsForDisplay(Float.NaN))
+    }
+
+    @Test
     fun encoders() {
         val native = listOf(Format(1080, 30), Format(720, 120, true))
         val out = listOf(Format(1080, 60), Format(720, 120))

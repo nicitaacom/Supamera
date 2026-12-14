@@ -8,7 +8,7 @@ These layout previews show the Life look with a synthetic landscape on the SHARK
 
 ## Quick start
 
-1. Open Supamera. It starts in **Video** with the Natural look, 1080p60 output, automatic codec selection and balanced compression.
+1. Open Supamera. It starts in **Video** with the Natural look, 1080p output at the screen’s highest refresh rate for its current resolution (up to 240 fps), automatic codec selection and balanced compression.
 2. Tap a subject to focus and meter. Hold to lock focus and exposure. Use the padlock to release. Pinch or drag the zoom rail.
 3. Choose a film thumbnail. Try Food for a warm meal, Skin for portraits or Sunset for evening light. Tap the selected look or sliders to adjust the image. Save a custom profile for a recurring scene. For neutral color, select Natural and set AWB → Light source to Automatic. If you have edited Natural, tap its thumbnail again and choose **Reset look**.
 4. Tap the rectangular **REC** button with the red dot in the bottom right. The same button becomes **STOP**. Pause and resume sit immediately to its left. The look is locked for the take. Keep Supamera in front while filming. Leaving capture stops the take.

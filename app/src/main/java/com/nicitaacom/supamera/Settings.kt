@@ -1,6 +1,8 @@
 package com.nicitaacom.supamera
 
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.view.Display
 import kotlin.reflect.KProperty
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,6 +63,13 @@ fun JSONArray.look() =
         optInt(22, 0),
     )
 
+fun Display.fastestMode(): Display.Mode {
+    val now = mode
+    return supportedModes
+        .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+        .maxByOrNull { it.refreshRate } ?: now
+}
+
 class Settings(context: Context) {
     private val store = context.getSharedPreferences("camera", 0)
 
@@ -90,7 +99,24 @@ class Settings(context: Context) {
     var accent by Setting(COLORS.first())
     var minimal by Setting(false)
     var height by Setting(1080)
-    var fps by Setting(60)
+    // Do not write a preference until the user actually chooses a rate.
+    val displayFps =
+        fpsForDisplay(
+            ((context as? android.app.Activity)?.display
+                    ?: context
+                        .getSystemService(DisplayManager::class.java)
+                        .getDisplay(Display.DEFAULT_DISPLAY))
+                ?.fastestMode()
+                ?.refreshRate ?: 60f
+        )
+    var fps by Setting(displayFps)
+    val autoFps
+        get() = !store.contains("fps")
+
+    fun useDisplayFps() {
+        store.edit().remove("fps").apply()
+    }
+
     var speed by Setting(false)
     var compression by Setting(true)
     var percent by Setting(60)

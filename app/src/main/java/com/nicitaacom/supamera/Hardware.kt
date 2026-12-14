@@ -53,7 +53,13 @@ val useRegularVideoSession: Boolean
 
 fun Settings.route(lens: Lens, noFast: Boolean = false): Route {
     val codecs = Codec.entries.filter { it.formats.isNotEmpty() }
-    val outs = codecs.find { it.title == codec }?.formats ?: codecs.flatMap { it.formats }
+    val requested = target()
+    val candidates = codecs.find { it.title == codec }?.let { listOf(it) } ?: codecs
+    val outs =
+        candidates.flatMap { enc ->
+            if (requested.fps in RATES) enc.formats
+            else enc.formats + HEIGHTS.map { Format(it, requested.fps) }.filter(enc::supports)
+        }
     val sources =
         lens.sources.filter {
             (!it.fast || !(noFast || useRegularVideoSession)) &&
@@ -63,7 +69,7 @@ fun Settings.route(lens: Lens, noFast: Boolean = false): Route {
         choosePlan(
             sources.ifEmpty { listOf(Format(720, 30)) },
             outs.ifEmpty { listOf(Format(720, 30)) },
-            target(),
+            requested,
             speed,
         )
     val enc =
