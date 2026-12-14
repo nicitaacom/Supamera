@@ -25,6 +25,18 @@ fun fpsForDisplay(hz: Float) =
     if (hz.isFinite() && hz > 0f) hz.roundToInt().coerceIn(30, 240) else 60
 
 val HEIGHTS = listOf(720, 1080, 1440, 2160)
+
+// Camera2 may report sensor time since boot or already use the recorder clock.
+fun recorderTimestamp(sensor: Long, monotonic: Long, elapsed: Long): Long {
+    if (monotonic - sensor in 0..1_000_000_000L) return sensor
+    val age = elapsed - sensor
+    return if (age in 0..1_000_000_000L) monotonic - age else monotonic
+}
+
+// Keep the first lens's MP4 orientation hint for the entire take.
+fun recordingRotation(lensRotation: Int, takeRotation: Int) =
+    (lensRotation - takeRotation + 360) % 360
+
 val COLORS = listOf("EECB8E", "FE0E00", "FE7903", "F8F403", "60FF00", "02C9B3", "D042F3")
 
 enum class Season {

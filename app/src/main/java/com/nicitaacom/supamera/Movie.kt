@@ -306,7 +306,11 @@ class Movie(private val ctx: Context) {
                         sourceTime > sourcePrev
                 dec.releaseOutputBuffer(idx, show)
                 if (show) {
-                    val cut = timeline.atCut(sourcePrev, sourceTime)
+                    // A lens switch leaves a real gap while audio continues. Keep that
+                    // time, but never estimate motion between two different cameras.
+                    val cut =
+                        timeline.atCut(sourcePrev, sourceTime) ||
+                            (sourcePrev >= 0 && sourceTime - sourcePrev >= 250_000)
                     sourcePrev = sourceTime
                     val ts = sourceTime - timeline.removedUs
                     duration = end - begin - timeline.removedUs
@@ -330,7 +334,7 @@ class Movie(private val ctx: Context) {
                                         1f,
                                     )
                                 val id =
-                                    if (need && !cut && ts - prev < 250_000) motion.between(a, b, t)
+                                    if (need && !cut) motion.between(a, b, t)
                                     else if (t < .5f) a.id else b.id
                                 emit(id, t)
                             }

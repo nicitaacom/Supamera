@@ -7,6 +7,26 @@ import org.junit.Test
 
 class CoreTest {
     @Test
+    fun switchedCameraKeepsTakeOrientation() {
+        assertEquals(180, recordingRotation(270, 90))
+        assertEquals(180, recordingRotation(90, 270))
+        assertEquals(0, recordingRotation(0, 0))
+        for (take in listOf(0, 90, 180, 270)) for (lens in listOf(0, 90, 180, 270)) {
+            assertEquals(lens, (take + recordingRotation(lens, take)) % 360)
+        }
+    }
+
+    @Test
+    fun recorderClockSurvivesSleep() {
+        val now = 15_000_000_000L
+        val elapsed = now + 23_366_000_000_000L
+        val latency = 28_000_000L
+        assertEquals(now - latency, recorderTimestamp(now - latency, now, elapsed))
+        assertEquals(now - latency, recorderTimestamp(elapsed - latency, now, elapsed))
+        assertEquals(now, recorderTimestamp(0, now, elapsed))
+    }
+
+    @Test
     fun producerRotationAndCrop() {
         // Values observed on the SHARK 9, then equivalent mirrored and cropped transforms.
         for (m in

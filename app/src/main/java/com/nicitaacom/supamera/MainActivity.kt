@@ -78,6 +78,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var permissionAsked = false
     private var prepared = false
     private var recording = false
+    private var switchingLens = false
+    private var otherLens: Lens? = null
     private var paused = false
     private var pending = false
     private var startedAt = 0L
@@ -346,6 +348,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             }
             recording = false
+            switchingLens = false
             paused = false
             pending = false
             camera.close()
@@ -432,6 +435,35 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         openLens()
     }
 
+    private fun switchDuringTake() {
+        if (!recording || switchingLens || pending) return
+        val next =
+            otherLens?.takeIf { it.front != lens.front }
+                ?: camera.lenses.firstOrNull { it.front != lens.front }
+        if (next == null) {
+            toast("No other camera available")
+            return
+        }
+        otherLens = lens
+        switchingLens = true
+        prepared = false
+        main.removeCallbacks(resetFocus)
+        overlay.focusX = -1f
+        overlay.invalidate()
+        camera.switchRecordingLens(next, displayDegrees)
+        showTimer()
+    }
+
+    override fun recordingLensChanged(lens: Lens, controls: Controls) {
+        if (!active || !recording) return
+        switchingLens = false
+        prepared = true
+        this.lens = lens
+        this.controls = controls
+        layoutHud()
+        showTimer()
+    }
+
     fun mode(v: Boolean) {
         if (v == video || recording || pending) return
         cancelCountdown()
@@ -458,9 +490,27 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             GestureDetector(
                 this,
                 object : GestureDetector.SimpleOnGestureListener() {
+                    private var pendingFocus = false
+
                     override fun onDown(e: MotionEvent) = true
 
                     override fun onSingleTapUp(e: MotionEvent): Boolean {
+                        pendingFocus = recording
+                        return recording || focus(e)
+                    }
+
+                    override fun onSingleTapConfirmed(e: MotionEvent): Boolean =
+                        pendingFocus && recording && focus(e)
+
+                    override fun onDoubleTap(e: MotionEvent): Boolean {
+                        pendingFocus = false
+                        if (!recording) return false
+                        switchDuringTake()
+                        return true
+                    }
+
+                    private fun focus(e: MotionEvent): Boolean {
+                        if (switchingLens || pending || !active) return false
                         finder.performClick()
                         val x = (e.x / finder.width).let { if (lens.front) 1f - it else it }
                         val y = e.y / finder.height
@@ -489,8 +539,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     }
 
                     override fun onLongPress(e: MotionEvent) {
-                        onSingleTapUp(e)
-                        toggleLock()
+                        if (focus(e)) toggleLock()
                     }
                 },
             )
@@ -515,6 +564,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     private fun toggleLock() {
+        if (switchingLens) return
         val locked = !controls.locked
         adjust(
             if (locked) controls.copy(locked = true)
@@ -534,6 +584,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     private fun zoom(z: Float) {
+        if (switchingLens) return
         val value = z.coerceIn(1f, lens.zoom)
         adjust(controls.copy(zoom = value))
         rail?.apply {
@@ -588,6 +639,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         main.removeCallbacks(clock)
         pending = false
         recording = false
+        switchingLens = false
         burstLeft = 0
         cancelCountdown()
         if (active) {
@@ -705,6 +757,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             return
         }
         recording = true
+        otherLens = null
+        switchingLens = false
         paused = false
         outputBitsPerSecond = route.bitrate.toLong() + prefs.audio * 1000L
         startedAt = SystemClock.elapsedRealtime()
@@ -713,16 +767,27 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         clock.run()
     }
 
+    private fun showTimer(): Long {
+        val elapsed = ((if (paused) pauseAt else SystemClock.elapsedRealtime()) - startedAt) / 1000
+        val detail =
+            when {
+                switchingLens -> "  ·  Switching…"
+                lens.front -> "  ·  Front"
+                else -> ""
+            }
+        message(
+            (if (paused) "Ⅱ   " else "●   ") +
+                "%02d:%02d".format(elapsed / 60, elapsed % 60) +
+                detail
+        )
+        return elapsed
+    }
+
     private val clock =
         object : Runnable {
             override fun run() {
                 if (!recording) return
-                val elapsed =
-                    ((if (paused) pauseAt else SystemClock.elapsedRealtime()) - startedAt) / 1000
-                message(
-                    (if (paused) "Ⅱ   " else "●   ") +
-                        "%02d:%02d".format(elapsed / 60, elapsed % 60)
-                )
+                val elapsed = showTimer()
                 if (
                     !pending &&
                         filesDir.usableSpace < recordingReserve(elapsed, outputBitsPerSecond)
@@ -734,7 +799,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
 
     private fun pause() {
-        if (pending) return
+        if (pending || switchingLens) return
         pending = true
         camera.pause(!paused) { ok ->
             pending = false
@@ -754,6 +819,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     override fun movie(file: File, route: Route) {
         pending = false
         recording = false
+        switchingLens = false
         main.removeCallbacks(clock)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         val grade = savedGrade ?: grade()

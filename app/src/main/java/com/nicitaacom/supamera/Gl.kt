@@ -123,6 +123,8 @@ class Program(fragment: String) {
     fun draw() {
         glDrawArrays(GL_TRIANGLES, 0, 3)
     }
+
+    fun release() = glDeleteProgram(id)
 }
 
 private fun Context.shaderSource(name: String): String {
@@ -214,11 +216,12 @@ class External(private val cameraInput: Boolean = false) : Closeable {
 #extension GL_OES_EGL_image_external_essl3 : require
 precision highp float;
 uniform highp samplerExternalOES stream;
+uniform vec2 crop;
 $CAMERA_UV
 in vec2 uv;
 out vec4 color;
 void main(){
-    color=texture(stream,sensorUV(uv));
+    color=texture(stream,sensorUV((uv-.5)*crop+.5));
 }"""
         )
     val id = texture(GL_TEXTURE_EXTERNAL_OES)
@@ -238,8 +241,13 @@ void main(){
 
     fun drawTo(frame: Frame, rotation: Int, mirror: Boolean) {
         frame.target()
+        draw(rotation, mirror)
+    }
+
+    fun draw(rotation: Int, mirror: Boolean, sx: Float = 1f, sy: Float = 1f) {
         program.use()
         program.bind("stream", id, 0, GL_TEXTURE_EXTERNAL_OES)
+        program.xy("crop", sx, sy)
         bindTransform(program, rotation, mirror)
         program.draw()
     }
@@ -251,6 +259,8 @@ void main(){
 
     override fun close() {
         st.release()
+        program.release()
+        glDeleteTextures(1, intArrayOf(id), 0)
     }
 }
 

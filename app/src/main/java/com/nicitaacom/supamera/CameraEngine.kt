@@ -30,6 +30,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
 
         fun started(route: Route)
 
+        fun recordingLensChanged(lens: Lens, controls: Controls) {}
+
         fun movie(file: File, route: Route)
 
         fun photo(jpeg: ByteArray, raw: File?)
@@ -70,6 +72,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     private var ns = 10_000_000L
     private var lastStatus = 0L
     private var epoch = 0
+    private var opening: Int? = null
+    private var connectAfterClose = false
     private var generation = 0
     private var focusToken = 0
     private var captureToken = 0
@@ -108,6 +112,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     }
 
     private fun closeDevice() {
+        connectAfterClose = false
         epoch++
         focusToken++
         if (rec != null) finishMovie(false)
@@ -135,7 +140,6 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         }
     }
 
-    @SuppressLint("MissingPermission")
     fun open(which: Lens, surface: SurfaceTexture, settings: Controls) {
         h.post {
             closeDevice()
@@ -143,46 +147,156 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             canReuse = true
             opts = settings
             texture = surface
-            val version = epoch
-            try {
-                setSize()
-                preview = Surface(surface)
-                manager.openCamera(
-                    lens.id,
-                    object : CameraDevice.StateCallback() {
-                        override fun onOpened(camera: CameraDevice) {
-                            if (version != epoch) {
-                                camera.close()
-                                return
-                            }
-                            device = camera
-                            makePreview()
+            preview = Surface(surface)
+            connect()
+        }
+    }
+
+    // STOP can arrive between openCamera and onOpened. Wait until that camera
+    // can be closed before opening another on phones with a single camera slot.
+    private fun currentCamera(camera: CameraDevice, version: Int): Boolean {
+        val pending = opening == version
+        if (pending) opening = null
+        if (version == epoch) return true
+        camera.close()
+        if (pending && connectAfterClose) {
+            connectAfterClose = false
+            connect()
+        }
+        return false
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connect() {
+        if (opening != null) {
+            connectAfterClose = true
+            return
+        }
+        val version = epoch
+        opening = version
+        try {
+            setSize()
+            manager.openCamera(
+                lens.id,
+                object : CameraDevice.StateCallback() {
+                    override fun onOpened(camera: CameraDevice) {
+                        if (!currentCamera(camera, version)) return
+                        device = camera
+                        if (change != null) configure() else makePreview()
+                    }
+
+                    override fun onDisconnected(camera: CameraDevice) =
+                        lost(camera, "Camera disconnected")
+
+                    override fun onError(camera: CameraDevice, error: Int) =
+                        lost(camera, "Camera unavailable ($error)")
+
+                    fun lost(camera: CameraDevice, message: String) {
+                        if (!currentCamera(camera, version)) return
+                        camera.close()
+                        if (change != null) recoverLens()
+                        else {
+                            closeDevice()
+                            ui.post { listener.disconnected(message) }
                         }
+                    }
+                },
+                h,
+            )
+        } catch (e: Exception) {
+            opening = null
+            if (change != null) recoverLens()
+            else report("Could not open this lens. ${e.message.orEmpty().take(80)}")
+        }
+    }
 
-                        override fun onDisconnected(camera: CameraDevice) =
-                            lost(camera, "Camera disconnected")
+    private data class LensChange(
+        val from: Lens,
+        val controls: Controls,
+        val display: Int,
+        val direct: Boolean,
+    )
 
-                        override fun onError(camera: CameraDevice, error: Int) =
-                            lost(camera, "Camera unavailable ($error)")
+    private var change: LensChange? = null
+    private var relay: RecordingRelay? = null
+    private var takeRotation = 0
 
-                        fun lost(camera: CameraDevice, message: String) {
-                            if (version == epoch) {
-                                closeDevice()
-                                ui.post { listener.disconnected(message) }
-                            }
-                            camera.close()
-                        }
-                    },
-                    h,
+    fun switchRecordingLens(which: Lens, display: Int) {
+        h.post {
+            if (!recording || change != null || which.id == lens.id) return@post
+            change = LensChange(lens, opts, display, relay == null)
+            val next =
+                Controls(
+                    ev = opts.ev,
+                    wb = opts.wb,
+                    iso = if (which.manual) opts.iso else 0,
+                    shutter = if (which.manual) opts.shutter else 0,
                 )
-            } catch (e: Exception) {
-                report("Could not open this lens. ${e.message.orEmpty().take(80)}")
+            reconnect(which, next)
+        }
+    }
+
+    private fun detachLens() {
+        epoch++
+        focusToken++
+        stopSession()
+        device?.close()
+        device = null
+    }
+
+    private fun reconnect(next: Lens, settings: Controls) {
+        val swap = checkNotNull(change)
+        detachLens()
+        lens = next
+        opts = settings
+        val version = epoch
+        try {
+            if (next.id == swap.from.id && swap.direct) {
+                // A device can reject a second texture stream. Restore the exact
+                // recorder connection used before the failed switch in that case.
+                relay?.close()
+                relay = null
+            } else {
+                val bridge =
+                    relay
+                        ?: RecordingRelay(
+                                checkNotNull(target),
+                                route!!.plan.input,
+                                h,
+                                ::relayFailed,
+                            )
+                            .also { relay = it }
+                bridge.attach(next, recordingRotation(next.rotation(swap.display), takeRotation))
             }
+            connect()
+            h.postDelayed({ if (version == epoch && change === swap) recoverLens() }, 4000)
+        } catch (_: Exception) {
+            recoverLens()
+        }
+    }
+
+    private fun relayFailed() {
+        if (!recording) return
+        if (change != null) recoverLens()
+        else {
+            finishMovie(true)
+            warn("Camera feed stopped. Saving the recording.")
+        }
+    }
+
+    private fun recoverLens() {
+        val swap = change ?: return
+        if (lens.id != swap.from.id) {
+            warn("Could not switch cameras. Returning to the previous lens.")
+            reconnect(swap.from, swap.controls)
+        } else {
+            finishMovie(true)
+            warn("Could not resume the camera. Saving the recording.")
         }
     }
 
     private fun setSize() {
-        val fast = route?.plan?.input?.takeIf { it.fast }
+        val fast = route?.plan?.input?.takeIf { it.fast && relay == null }
         val normal = lens.preview(opts.video)
         texture!!.setDefaultBufferSize(fast?.width ?: normal.width, fast?.height ?: normal.height)
     }
@@ -303,7 +417,13 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     private fun configure() {
         val d = device ?: return
         val version = ++generation
-        val outputs = listOfNotNull(preview, target ?: persistent, jpeg?.surface, raw?.surface)
+        val outputs =
+            listOfNotNull(
+                preview,
+                relay?.surface ?: target ?: persistent,
+                jpeg?.surface,
+                raw?.surface,
+            )
         val cb =
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
@@ -314,6 +434,9 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                     session = s
                     try {
                         repeatRequest()
+                        // Switching replaces only the camera session. The recorder is already
+                        // running.
+                        if (change != null) return
                         val r = route
                         if (rec != null && r != null) {
                             rec!!.start()
@@ -337,6 +460,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 fun failed(message: String) {
                     if (version != generation) return
                     when {
+                        change != null -> recoverLens()
                         rec != null -> failMovie(message)
                         persistent != null -> {
                             canReuse = false
@@ -352,7 +476,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 }
             }
         try {
-            if (route?.plan?.input?.fast == true)
+            if (relay == null && route?.plan?.input?.fast == true)
                 d.createConstrainedHighSpeedCaptureSession(outputs, cb, h)
             else d.createCaptureSession(outputs, cb, h)
         } catch (e: Exception) {
@@ -368,6 +492,12 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 result: TotalCaptureResult,
             ) {
                 if (s !== session) return
+                if (change != null) {
+                    change = null
+                    val current = lens
+                    val settings = opts
+                    ui.post { listener.recordingLensChanged(current, settings) }
+                }
                 iso = result[CaptureResult.SENSOR_SENSITIVITY] ?: iso
                 ns = result[CaptureResult.SENSOR_EXPOSURE_TIME] ?: ns
                 if (SystemClock.elapsedRealtime() - lastStatus > 350) {
@@ -380,7 +510,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         }
 
     private fun request(photo: Boolean = false): Rq.Builder {
-        val format = route?.plan?.input
+        val format = route?.plan?.input?.takeIf { relay == null }
         val template =
             when {
                 photo -> CameraDevice.TEMPLATE_STILL_CAPTURE
@@ -396,7 +526,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 set(Rq.JPEG_QUALITY, 100.toByte())
             } else {
                 addTarget(preview!!)
-                if (!paused) target?.let { addTarget(it) }
+                if (!paused) (relay?.surface ?: target)?.let { addTarget(it) }
             }
             val c = lens.c
             val o = opts
@@ -513,12 +643,13 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
 
     fun adjust(next: Controls, trigger: Boolean = false) {
         h.post {
+            if (change != null) return@post
             val previous = opts
             val wasLocked = previous.locked
             opts = next
             if (session == null || device == null) return@post
             try {
-                if (route?.plan?.input?.fast == true) {
+                if (relay == null && route?.plan?.input?.fast == true) {
                     repeatRequest()
                     return@post
                 }
@@ -648,6 +779,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 releaseInput()
             }
             route = r
+            takeRotation = rotation
             resumes.clear()
             RenderService.capturing = true
             try {
@@ -769,6 +901,13 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         val out = file!!
         val r = route!!.copy(resumesUs = resumes.toList())
         val wasRecording = recording
+        val interrupted = change
+        change = null
+        if (interrupted != null) {
+            detachLens()
+            lens = interrupted.from
+            opts = interrupted.controls
+        }
         paused = false
         val previous = target
         target = null
@@ -776,11 +915,14 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         // Resume preview-only requests before draining the recorder.
         val reuse =
             reopen &&
+                relay == null &&
                 previous != null &&
                 previous === persistent &&
                 session != null &&
                 runCatching { repeatRequest() }.isSuccess
         if (!reuse) stopSession()
+        relay?.close()
+        relay = null
         val ok = wasRecording && runCatching { m.stop() }.isSuccess
         recording = false
         runCatching { m.release() }
@@ -797,6 +939,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         if (reuse) {
             val current = lens
             ui.post { listener.ready(current) }
-        } else if (reopen) makePreview()
+        } else if (reopen) {
+            if (interrupted != null) connect() else makePreview()
+        }
     }
 }
