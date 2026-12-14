@@ -147,9 +147,10 @@ class Program(fragment: String) {
 
 private fun Context.shaderSource(name: String): String {
     val source = assets.open("$name.glsl").bufferedReader().use { it.readText() }
-    val include = "#include \"gate.glsl\""
-    if (include !in source) return source
-    return source.replace(include, assets.open("gate.glsl").bufferedReader().use { it.readText() })
+    val include = if (name == "enhance") "enhance_model.glsl" else "gate.glsl"
+    val marker = "#include \"$include\""
+    if (marker !in source) return source
+    return source.replace(marker, assets.open(include).bufferedReader().use { it.readText() })
 }
 
 fun Context.shader(name: String) = Program(shaderSource(name))
