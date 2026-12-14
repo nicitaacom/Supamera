@@ -1198,10 +1198,14 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             deck.background = round(0xf3183041.toInt(), 14, 0x456aa8c2)
             deck.pad(1)
         } else deck.pad(if (wide) 0 else inset, if (wide) inset else 0)
-        fun tool(view: View, title: String) {
+        fun tool(view: View, title: String, width: Int = 44) {
             if (sideList) {
                 if (deck.childCount > 0)
                     deck.add(View(this).apply { setBackgroundColor(0x244583a2) }, 80, 1)
+                if (view is ToggleButton) {
+                    deck.add(view, MATCH, 0, 1f)
+                    return
+                }
                 val entry = row()
                 entry.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
                 entry.add(view, 32, 32, gap = 6)
@@ -1217,7 +1221,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 if (deck.childCount > 0) deck.space()
                 if (winter && view is Glyph)
                     view.background = round(0xff162e3e.toInt(), 13, 0x4c77abbe)
-                deck.add(view, 44, 44)
+                deck.add(view, width, 44)
             }
         }
         val image = ImageView(this)
@@ -1237,20 +1241,19 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             tool(glyph("tune", "Film adjustments") { lookMenu() }, "Looks")
             tool(glyph("spark", "Scene profiles", accent) { director() }, "Profiles")
         }
-        tool(
-            glyph("flip", "Switch camera") {
-                    camera.lenses.firstOrNull { it.front != lens.front }?.let(::switchLens)
-                }
-                .apply {
-                    if (!sideList)
-                        background = round(if (decorated) theme.surface() else RAISED, 30)
-                    setOnLongClickListener {
-                        lensMenu()
-                        true
-                    }
-                },
-            "Flip",
-        )
+        val opposite = camera.lenses.firstOrNull { it.front != lens.front }
+        val frontal =
+            frontalToggle(wide, lens.front, accent, if (decorated) theme.surface() else RAISED)
+        frontal.action("Frontal") {
+            opposite?.let(::switchLens)
+            frontal.isChecked = lens.front
+        }
+        frontal.isEnabled = opposite != null
+        frontal.setOnLongClickListener {
+            lensMenu()
+            true
+        }
+        tool(frontal, "Frontal", if (wide) 98 else if (w >= dp(350)) 64 else 50)
         if (wide) {
             hud.place(
                 deck,

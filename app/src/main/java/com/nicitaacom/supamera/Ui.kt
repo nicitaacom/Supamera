@@ -107,6 +107,40 @@ fun Context.chip(
 fun Context.glyph(name: String, desc: String, tone: Int = WHITE, click: () -> Unit) =
     Glyph(this, name, tone).apply { action(desc, click) }
 
+fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: Int): ToggleButton {
+    val ink = if (front) contrast(accent) else WHITE
+    val track = round(ink and 0x45ffffff, 7).apply { setSize(dp(24), dp(14)) }
+    val thumb = round(ink, 5).apply { setSize(dp(10), dp(10)) }
+    val indicator =
+        LayerDrawable(arrayOf(track, thumb)).apply {
+            setLayerGravity(1, Gravity.CENTER_VERTICAL or if (front) Gravity.RIGHT else Gravity.LEFT)
+            setLayerInset(1, dp(2), 0, dp(2), 0)
+        }
+    return ToggleButton(this, null, 0).apply {
+        textOn = "Frontal"
+        textOff = textOn
+        text = textOn
+        isChecked = front
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        includeFontPadding = false
+        isSingleLine = true
+        setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        setTextColor(ink)
+        background = round(if (front) accent else surface, 13, if (front) accent else 0x38ffffff)
+        if (wide) {
+            setCompoundDrawablesWithIntrinsicBounds(indicator, null, null, null)
+            compoundDrawablePadding = dp(6)
+            pad(9, 0)
+        } else {
+            setCompoundDrawablesWithIntrinsicBounds(null, indicator, null, null)
+            compoundDrawablePadding = dp(2)
+            pad(2, 6)
+        }
+    }
+}
+
 class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
     private val q = Path()
     private val p =
@@ -144,13 +178,6 @@ class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
                 q.close()
                 c.drawPath(q, p)
                 circle(12, 12, 3.3f)
-            }
-            "flip" -> {
-                c.drawArc(3f, 3.5f, 21f, 20.5f, 202f, 120f, false, p)
-                c.drawArc(3f, 3.5f, 21f, 20.5f, 22f, 120f, false, p)
-                path(20, 2, 20, 7.5, 14.5, 7.5)
-                path(4, 22, 4, 16.5, 9.5, 16.5)
-                circle(12, 12, 3.1f)
             }
             "gallery" -> {
                 c.drawRoundRect(2.5f, 3f, 21.5f, 21f, 4f, 4f, p)

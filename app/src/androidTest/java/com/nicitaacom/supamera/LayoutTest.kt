@@ -117,6 +117,41 @@ class LayoutTest : InstrumentationTestCase() {
                 }
             }
         }
+        fun checkFrontal() {
+            if (a.camera.lenses.none { it.front } || a.camera.lenses.none { !it.front }) return
+            fun toggle() =
+                (a.finder.parent as View).findViewWithTextTag("Frontal") as android.widget.ToggleButton
+            ui {
+                assertFalse(toggle().isChecked)
+                assertTrue(toggle().isLongClickable)
+                toggle().performClick()
+                assertTrue(a.lens.front)
+                assertTrue(toggle().isChecked)
+                val old = a.prefs.accent
+                try {
+                    for (color in COLORS) {
+                        a.prefs.accent = color
+                        a.layoutHud()
+                        val bg = toggle().background as android.graphics.drawable.GradientDrawable
+                        assertEquals(color.color(), bg.color!!.defaultColor)
+                    }
+                } finally {
+                    a.prefs.accent = old
+                    a.layoutHud()
+                }
+            }
+            instrumentation.waitForIdleSync()
+            ui {
+                assertEquals("Frontal", toggle().text.toString())
+                assertTrue(toggle().width > 0)
+                assertEquals(0, toggle().layout.getEllipsisCount(0))
+                toggle().performClick()
+                assertFalse(a.lens.front)
+                assertFalse(toggle().isChecked)
+                val bg = toggle().background as android.graphics.drawable.GradientDrawable
+                assertTrue(a.accent != bg.color!!.defaultColor)
+            }
+        }
         try {
             ui {
                 a.prefs.useDisplayFps()
@@ -127,9 +162,11 @@ class LayoutTest : InstrumentationTestCase() {
             }
             checkRecordLayout(false, false)
             save("main", a.finder.parent as View)
+            checkFrontal()
             checkRecordLayout(true, false)
             checkRecordLayout(false, true)
             save("minimal", a.finder.parent as View)
+            checkFrontal()
             checkRecordLayout(false, false)
             val field =
                 MainActivity::class.java.getDeclaredField("panelNow").apply { isAccessible = true }
@@ -224,6 +261,7 @@ class LayoutTest : InstrumentationTestCase() {
                 a.mode(false)
             }
             save("photo-wide", a.finder.parent as View)
+            checkFrontal()
             ui { a.mode(true) }
             ui {
                 a.prefs.timestamp = before
