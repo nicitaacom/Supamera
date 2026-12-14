@@ -216,7 +216,16 @@ class LayoutTest : InstrumentationTestCase() {
                 assertTrue(title.paint.measureText(title.text.toString()) <= title.width + 1)
                 val icon = button.getChildAt(0)
                 assertEquals(a.dp(if (a.video) 12 else 21), icon.width)
-                if (!a.video) assertNotNull((icon as android.widget.ImageView).drawable)
+                if (!a.video) {
+                    val background = button.background as android.graphics.drawable.GradientDrawable
+                    assertEquals(Color.WHITE, background.color!!.defaultColor)
+                    assertEquals(INK, title.currentTextColor)
+                    val aim = icon as android.widget.ImageView
+                    assertNotNull(aim.drawable)
+                    assertNotNull(aim.colorFilter)
+                } else {
+                    assertEquals(WHITE, title.currentTextColor)
+                }
                 if (!recording) {
                     val stamp = hud.findViewWithTextTag("Timestamp settings")
                     assertEquals(button.right, stamp.right)
@@ -331,6 +340,9 @@ class LayoutTest : InstrumentationTestCase() {
                 a.layoutHud()
             }
             save("halloween", a.finder.parent as View)
+            ui { a.mode(false) }
+            checkRecordLayout(false, false)
+            ui { a.mode(true) }
             ui { a.timestampMenu() }
             val fall = field.get(a) as Sheet
             save("halloween-sheet", fall.window!!.decorView)
@@ -340,6 +352,10 @@ class LayoutTest : InstrumentationTestCase() {
                 a.layoutHud()
             }
             save("standard", a.finder.parent as View)
+            ui { a.mode(false) }
+            checkRecordLayout(false, false)
+            save("photo-standard", a.finder.parent as View)
+            ui { a.mode(true) }
             ui {
                 a.decoration = Season.NEW_YEAR
                 a.prefs.look = STOCK.first { it.name == "Vision 250D" }

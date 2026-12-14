@@ -295,18 +295,28 @@ class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
 fun Context.captureButton(video: Boolean, recording: Boolean, click: () -> Unit): View {
     val button = row()
     button.background =
-        if (recording) round(0xffcc2929.toInt(), 11, 0xffff7169.toInt())
-        else round(0xee17181c.toInt(), 11, 0xe6ffffff.toInt())
+        when {
+            !video -> round(Color.WHITE, 12)
+            recording -> round(0xffcc2929.toInt(), 11, 0xffff7169.toInt())
+            else -> round(0xee17181c.toInt(), 11, 0xe6ffffff.toInt())
+        }
     if (video) {
         val indicator =
             View(this).apply { background = if (recording) round(WHITE, 2) else round(RED, 7) }
         button.add(indicator, 12, 12)
     } else {
-        button.add(ImageView(this).apply { setImageResource(R.drawable.shoot) }, 21, 21)
+        button.add(
+            ImageView(this).apply {
+                setImageResource(R.drawable.shoot)
+                setColorFilter(INK)
+            },
+            21,
+            21,
+        )
     }
     val title = if (!video) "SHOOT" else if (recording) "STOP" else "REC"
     button.add(
-        label(title, if (video) 16f else 15f, WHITE, true).apply {
+        label(title, if (video) 16f else 15f, if (video) WHITE else INK, true).apply {
             letterSpacing = if (video) .075f else .045f
             isSingleLine = true
             gravity = Gravity.CENTER

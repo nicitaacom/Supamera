@@ -19,6 +19,7 @@ enum class Trim {
     HEADING,
     FIELD,
     PLATE,
+    SHUTTER,
     FILM,
     CONTROL,
     THUMB,
@@ -177,6 +178,7 @@ internal class SeasonalPainter(val c: Canvas, val w: Float, val h: Float, val se
             Trim.RAIL,
             Trim.HEADING -> scene(winter, part)
             Trim.TOP -> if (winter) garland() else vines()
+            Trim.SHUTTER -> if (winter) snowShutter()
             Trim.THUMB -> {
                 val r = min(w, h) * .47f
                 dot(w * .5f, h * .5f, r, if (winter) 0xffcbecf3 else 0xffffac58)
@@ -196,6 +198,29 @@ internal class SeasonalPainter(val c: Canvas, val w: Float, val h: Float, val se
             line(0f, -r * .55f, -r * .29f, -r * .78f, color, max(.43f, r * .12f))
             c.rotate(60f)
         }
+        c.restore()
+    }
+
+    private fun snowShutter() {
+        c.save()
+        val outline = Path().apply { addRoundRect(0f, 0f, w, h, 12f, 12f, Path.Direction.CW) }
+        c.clipPath(outline)
+        val drift =
+            Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h - 9f)
+                cubicTo(w * .25f, h + 1f, w * .53f, h - 7f, w * .69f, h - 4f)
+                quadTo(w * .87f, h - 2f, w, h - 11f)
+                lineTo(w, h)
+                close()
+            }
+        fill(0xffd4ecfa)
+        c.drawPath(drift, p)
+        line(1f, 0f, w - 1f, 0f, 0xffc2e7fb, 4f)
+        flake(w - 12f, 10f, 6f, 0xff73b3d3)
+        flake(11f, h - 9f, 4.5f, 0xff85c4e6)
+        dot(19f, h - 6f, 1.15f, 0xffabe0f5)
+        dot(w - 21f, 7f, 1.3f, 0xffa4d5ef)
         c.restore()
     }
 
