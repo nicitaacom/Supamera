@@ -35,5 +35,7 @@ void main() {
     }
     float baseline=cost(vec2(0.),0.);
     float trust=(1.-smoothstep(.35,1.2,score))*smoothstep(.025,.16,baseline-score);
-    color=vec4((delta/pixel+32.)/64.,trust,1.-smoothstep(.75,2.1,score));
+    // Store confidence-weighted motion so filtering across a flat tile
+    // preserves the neighboring edge's velocity instead of slowing it twice.
+    color=vec4((128.+delta/pixel*(4.*trust))/255.,trust,1.-smoothstep(.75,2.1,score));
 }

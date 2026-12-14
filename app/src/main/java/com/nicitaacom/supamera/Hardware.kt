@@ -30,11 +30,22 @@ enum class Codec(val title: String, val mime: String, val encoder: Int) {
         (this != AV1 || Build.VERSION.SDK_INT >= 34) &&
             caps.any { it.areSizeAndRateSupported(f.width, f.height, f.fps.toDouble()) }
 
+    // Capture must obey the real-time limit. Offline encoding can take longer
+    // than playback. SHARK 9 AVC and HEVC tests verified 240 samples per
+    // second and moving intermediate positions at both 720p and 1080p.
+    fun canExport(f: Format) =
+        supports(f) ||
+            (useRegularVideoSession &&
+                (this == HEVC || this == AVC) &&
+                (f.height == 720 || f.height == 1080) &&
+                f.fps == 240 &&
+                supports(f.copy(fps = 30)))
+
     fun limit(f: Format, rate: Int) =
         caps.firstOrNull { it.isSizeSupported(f.width, f.height) }?.bitrateRange?.clamp(rate)
             ?: rate
 
-    val formats by lazy { HEIGHTS.flatMap { h -> RATES.map { Format(h, it) } }.filter(::supports) }
+    val formats by lazy { HEIGHTS.flatMap { h -> RATES.map { Format(h, it) } }.filter(::canExport) }
 }
 
 data class Route(
@@ -58,7 +69,7 @@ fun Settings.route(lens: Lens, noFast: Boolean = false): Route {
     val outs =
         candidates.flatMap { enc ->
             if (requested.fps in RATES) enc.formats
-            else enc.formats + HEIGHTS.map { Format(it, requested.fps) }.filter(enc::supports)
+            else enc.formats + HEIGHTS.map { Format(it, requested.fps) }.filter(enc::canExport)
         }
     val sources =
         lens.sources.filter {
@@ -73,8 +84,8 @@ fun Settings.route(lens: Lens, noFast: Boolean = false): Route {
             speed,
         )
     val enc =
-        codecs.find { it.title == codec && it.supports(plan.output) }
-            ?: codecs.firstOrNull { it.supports(plan.output) }
+        codecs.find { it.title == codec && it.canExport(plan.output) }
+            ?: codecs.firstOrNull { it.canExport(plan.output) }
             ?: Codec.AVC
     val input = if (Codec.AVC.supports(plan.input)) Codec.AVC else Codec.HEVC
     return Route(plan, enc, input, enc.limit(plan.output, bitrate(plan.output, enc != Codec.AVC)))

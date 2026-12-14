@@ -45,13 +45,14 @@ class Motion(context: Context, private val w: Int, private val h: Int) {
         val ys = IntArray(65)
         var count = 0
         repeat(vectors.w * vectors.h) {
-            val x = (pixels.get().toInt() and 255) / 4
-            val y = (pixels.get().toInt() and 255) / 4
+            val x = (pixels.get().toInt() and 255) - 128
+            val y = (pixels.get().toInt() and 255) - 128
             val trust = pixels.get().toInt() and 255
             pixels.get()
             if (trust > 80) {
-                xs[x]++
-                ys[y]++
+                val scale = 255f / (trust * 4)
+                xs[(32 + (x * scale).roundToInt()).coerceIn(0, 64)]++
+                ys[(32 + (y * scale).roundToInt()).coerceIn(0, 64)]++
                 count++
             }
         }

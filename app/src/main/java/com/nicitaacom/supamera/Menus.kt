@@ -51,6 +51,8 @@ private fun MainActivity.captureNote(): String {
                     add(
                         "This screen cannot show every frame at normal speed. Use slower playback to see the extra frames."
                     )
+                if (!r.codec.supports(p.output))
+                    add("Offline export may exceed the phone’s real-time playback speed.")
             }
             .joinToString(" ")
     val size = (r.bitrate + prefs.audio * 1000) * 60.0 / 8e6

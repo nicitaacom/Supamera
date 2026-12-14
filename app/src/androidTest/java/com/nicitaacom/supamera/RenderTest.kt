@@ -9,7 +9,7 @@ import android.test.InstrumentationTestCase
 import java.io.File
 import kotlin.math.*
 
-internal fun syntheticClip(input: File) {
+internal fun syntheticClip(input: File, rate: Int = 24) {
     val enc = MediaCodec.createEncoderByType("video/avc")
     val fmt = MediaFormat.createVideoFormat("video/avc", 1280, 720)
     fmt.setInteger(
@@ -17,7 +17,7 @@ internal fun syntheticClip(input: File) {
         MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
     )
     fmt.setInteger(MediaFormat.KEY_BIT_RATE, 3_000_000)
-    fmt.setInteger(MediaFormat.KEY_FRAME_RATE, 24)
+    fmt.setInteger(MediaFormat.KEY_FRAME_RATE, rate)
     fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
     enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
     val s = enc.createInputSurface()
@@ -43,7 +43,7 @@ internal fun syntheticClip(input: File) {
     try {
         enc.start()
         Egl(s).use { egl ->
-            repeat(24) { i ->
+            repeat(rate) { i ->
                 drain(false)
                 screen(1280, 720)
                 glDisable(GL_SCISSOR_TEST)
@@ -54,7 +54,7 @@ internal fun syntheticClip(input: File) {
                 glClearColor(.9f, .8f, .3f, 1f)
                 glClear(GL_COLOR_BUFFER_BIT)
                 glDisable(GL_SCISSOR_TEST)
-                egl.swap(i * 1_000_000_000L / 24)
+                egl.swap(i * 1_000_000_000L / rate)
             }
             enc.signalEndOfInputStream()
             drain(true)
@@ -121,6 +121,65 @@ class RenderTest : InstrumentationTestCase() {
                     report("Motion center $positions")
                     assertTrue(positions.last() > positions.first() + 5)
                     assertTrue(positions.distinct().size >= 3)
+                } finally {
+                    r.release()
+                }
+            }
+        } finally {
+            src.delete()
+            dst.delete()
+        }
+    }
+
+    fun testCadence() {
+        val src = File.createTempFile("motion30", ".mp4", ctx.cacheDir)
+        val dst = File.createTempFile("out", ".mp4", ctx.cacheDir)
+        try {
+            syntheticClip(src, rate = 30)
+            for (enc in listOf(Codec.HEVC, Codec.AVC)) for (f in
+                listOf(
+                    Format(1080, 240),
+                    Format(720, 240),
+                    Format(1080, 120),
+                    Format(1080, 90),
+                    Format(1080, 30),
+                    Format(1080, 24),
+                )) {
+                if (enc == Codec.AVC && f.fps != 240) continue
+                if (!useRegularVideoSession && !enc.supports(f)) continue
+                val job =
+                    Export(f, enc, enc.limit(f, 24_000_000), Grade(STOCK.first(), false, false))
+                val started = android.os.SystemClock.elapsedRealtime()
+                report("Testing $enc $f (advertised ${enc.supports(f)})")
+                val result = Movie(ctx).render(src, dst, job)
+                report(
+                    "$f saved ${result.frames} frames at ${result.rate} fps in ${android.os.SystemClock.elapsedRealtime()-started} ms"
+                )
+                assertEquals(f.fps, result.frames)
+                val r = MediaMetadataRetriever()
+                try {
+                    r.setDataSource(dst.path)
+                    val frames = r.getFramesAtIndex(0, 1 + max(1, f.fps / 30))
+                    val positions =
+                        frames.map { bmp ->
+                            val row = IntArray(bmp.width)
+                            bmp.getPixels(row, 0, bmp.width, 0, bmp.height / 2, bmp.width, 1)
+                            var mass = 0.0
+                            var xsum = 0.0
+                            for (x in row.indices) {
+                                val v = max(0, Color.red(row[x]) - 35)
+                                mass += v
+                                xsum += v * x
+                            }
+                            bmp.recycle()
+                            (xsum / mass * 1280 / row.size * 10).roundToInt() / 10.0
+                        }
+                    report("Decoded x coordinates from first camera frame to next $positions")
+                    assertEquals(1 + max(1, f.fps / 30), positions.size)
+                    assertTrue(
+                        "Duplicate or backward movement",
+                        positions.zipWithNext { a, b -> b - a }.all { it > .1 },
+                    )
                 } finally {
                     r.release()
                 }
