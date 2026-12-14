@@ -1125,7 +1125,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             )
         }
         if (pro) {
-            val name = chip("${prefs.look.name}  ˅", WHITE, SHADE, 14f) { lookMenu() }
+            val name =
+                chip(getString(R.string.look_title, prefs.look.name), WHITE, SHADE, 14f) {
+                    lookMenu()
+                }
             if (films) {
                 val stripView =
                     filmStrip(wide, if (wide) h else w, theme) { look ->
@@ -1140,9 +1143,9 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                                 contentDescription = text
                             }
                         }
-                        name.text = "${look.name}  ˅"
+                        name.text = getString(R.string.look_title, look.name)
                         name.contentDescription = name.text
-                        exposure?.text = "EV  %.1f".format(controls.ev / 10f)
+                        exposure?.text = getString(R.string.exposure_value, controls.ev / 10f)
                         exposure?.setTextColor(if (controls.ev != 0) accent else WHITE)
                         isoText?.setTextColor(if (controls.iso != 0) accent else WHITE)
                         shutterText?.setTextColor(WHITE)
@@ -1274,7 +1277,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val opposite = camera.lenses.firstOrNull { it.front != lens.front }
         val frontal =
             frontalToggle(wide, lens.front, accent, if (decorated) theme.surface() else RAISED)
-        frontal.action("Frontal") {
+        val frontalLabel = getString(R.string.frontal)
+        frontal.action(frontalLabel) {
             opposite?.let(::switchLens)
             frontal.isChecked = lens.front
         }
@@ -1283,7 +1287,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             lensMenu()
             true
         }
-        tool(frontal, "Frontal", if (wide) 98 else if (w >= dp(350)) 64 else 50)
+        tool(frontal, frontalLabel, if (wide) 98 else if (w >= dp(350)) 64 else 50)
         if (wide) {
             hud.place(
                 deck,
@@ -1321,7 +1325,12 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
         isoText = part("ISO  Auto", "ISO", controls.iso != 0)
         shutterText = part("1/—", "Shutter", controls.shutter != 0)
-        val exposure = part("EV  %.1f".format(controls.ev / 10f), "Exposure", controls.ev != 0)
+        val exposure =
+            part(
+                getString(R.string.exposure_value, controls.ev / 10f),
+                "Exposure",
+                controls.ev != 0,
+            )
         part(if (controls.wb == 1) "AWB" else "WB", "White balance", controls.wb != 1)
         part(
             if (controls.focus >= 0) "MF" else if (lens.diopter > 0) "AF-C" else "Fixed",

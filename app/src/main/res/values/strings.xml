@@ -1,0 +1,5 @@
+<resources>
+    <string name="frontal">Frontal</string>
+    <string name="look_title">"%1$s  ˅"</string>
+    <string name="exposure_value">"EV  %1$.1f"</string>
+</resources>

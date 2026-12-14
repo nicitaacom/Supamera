@@ -113,11 +113,11 @@ fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: I
     val thumb = round(ink, 5).apply { setSize(dp(10), dp(10)) }
     val indicator =
         LayerDrawable(arrayOf(track, thumb)).apply {
-            setLayerGravity(1, Gravity.CENTER_VERTICAL or if (front) Gravity.RIGHT else Gravity.LEFT)
+            setLayerGravity(1, Gravity.CENTER_VERTICAL or if (front) Gravity.END else Gravity.START)
             setLayerInset(1, dp(2), 0, dp(2), 0)
         }
     return ToggleButton(this, null, 0).apply {
-        textOn = "Frontal"
+        textOn = getString(R.string.frontal)
         textOff = textOn
         text = textOn
         isChecked = front
