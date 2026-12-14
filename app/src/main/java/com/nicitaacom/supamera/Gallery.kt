@@ -223,9 +223,11 @@ private fun MainActivity.editMedia(item: Item) {
     var base: Bitmap? = null
     var version = 0
     var saving = false
+    fun editGrade() =
+        if (current.night) grade().copy(look = current) else Grade(current, false, false)
     fun update() {
         val id = ++version
-        val l = current
+        val style = editGrade()
         val crop = aspect
         val t = start
         main.postDelayed(
@@ -249,7 +251,7 @@ private fun MainActivity.editMedia(item: Item) {
                                 }
                             } else checkNotNull(base)
                         try {
-                            renderPhoto(this, frame, Grade(l, false, false), crop)
+                            renderPhoto(this, frame, style, crop)
                         } finally {
                             if (item.video) frame.recycle()
                         }
@@ -336,7 +338,7 @@ private fun MainActivity.editMedia(item: Item) {
                     return@button
                 }
                 saving = true
-                val grade = Grade(current, false, false)
+                val grade = editGrade()
                 val r = route()
                 val job =
                     Export(

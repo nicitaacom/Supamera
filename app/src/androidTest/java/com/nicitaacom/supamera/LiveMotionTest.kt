@@ -27,7 +27,8 @@ class LiveMotionTest : InstrumentationTestCase() {
                     val film = Film(ctx, live = true)
                     val failures = mutableListOf<String>()
                     Frame(w, h).use { target ->
-                        for (name in listOf("Vision 250D", "Vision 500T", "VHS '89", "Natural")) {
+                        for (name in
+                            listOf("Vision 250D", "Vision 500T", "VHS '89", "Natural", "Night")) {
                             val grade =
                                 Grade(STOCK.first { it.name == name }, true, true, denoise = 1)
                             val random = kotlin.random.Random(42)

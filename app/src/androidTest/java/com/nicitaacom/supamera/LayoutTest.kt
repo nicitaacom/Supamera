@@ -144,6 +144,7 @@ class LayoutTest : InstrumentationTestCase() {
         val original = a.prefs.look
         val minimal = a.prefs.minimal
         val show = a.prefs.showFilms
+        val nightIndex = STOCK.indexOfFirst { it.night }
         try {
             for (vertical in listOf(false, true)) {
                 ui {
@@ -178,14 +179,15 @@ class LayoutTest : InstrumentationTestCase() {
                     stride =
                         if (vertical) tile(1).top - tile(0).top else tile(1).left - tile(0).left
                     checkSelected(0)
-                    for (i in 1..5) {
+                    for (i in 1..nightIndex) {
                         move(i * stride - stride / 4)
                         checkSelected(i)
                     }
                 }
                 Thread.sleep(500)
                 ui {
-                    assertEquals(5 * stride, strip.scrollX + strip.scrollY)
+                    assertEquals(nightIndex * stride, strip.scrollX + strip.scrollY)
+                    assertTrue(a.grade().look.night)
                     move(Int.MAX_VALUE / 2)
                     checkSelected(tiles.childCount - 1)
                     move(0)
@@ -460,7 +462,13 @@ class LayoutTest : InstrumentationTestCase() {
             }
             checkRecordLayout(false, false)
             save("main", a.finder.parent as View)
-            ui { a.mode(false) }
+            ui { (a.finder.parent as View).findViewWithTextTag("Night").performClick() }
+            save("night", a.finder.parent as View)
+            ui {
+                assertTrue(a.grade().look.night)
+                a.setLook(STOCK.first())
+                a.mode(false)
+            }
             checkRecordLayout(false, false)
             save("photo", a.finder.parent as View)
             checkRecordLayout(false, true)

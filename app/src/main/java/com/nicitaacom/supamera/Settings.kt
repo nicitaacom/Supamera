@@ -33,6 +33,7 @@ fun Look.pack() =
             iso,
             ev,
             blur,
+            night,
         )
     )
 
@@ -61,6 +62,7 @@ fun JSONArray.look() =
         getInt(20),
         getInt(21),
         optInt(22, 0),
+        optBoolean(23, false),
     )
 
 fun StampStyle.pack() = JSONArray(listOf(enabled, color, pattern, font, size))
@@ -176,12 +178,15 @@ class Settings(context: Context) {
             selected = value.pack().toString()
         }
 
+    val stocks
+        get() = availableStocks(JSONObject(customLooks).keys().asSequence().toSet())
+
     val looks
         get() =
-            STOCK +
-                JSONObject(customLooks).let { db ->
-                    db.keys().asSequence().map { db.getJSONArray(it).look() }.toList()
-                }
+            JSONObject(customLooks).let { db ->
+                val names = db.keys().asSequence().toSet()
+                availableStocks(names) + names.map { db.getJSONArray(it).look() }
+            }
 
     fun save(grade: Look) {
         customLooks = JSONObject(customLooks).put(grade.name, grade.pack()).toString()

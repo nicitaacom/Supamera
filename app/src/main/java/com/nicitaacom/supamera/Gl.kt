@@ -362,6 +362,7 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
             use()
             bind("frame", id, 0, if (live) GL_TEXTURE_EXTERNAL_OES else GL_TEXTURE_2D)
             f("neutral", if (g.neutral) 1f else 0f)
+            f("night", if (l.night) 1f else 0f)
             bind("cube", lut, 1, GL_TEXTURE_3D)
             xy("pixel", 1f / w, 1f / h)
             vec("transform", sx, sy, dx, dy)

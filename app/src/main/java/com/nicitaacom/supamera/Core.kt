@@ -225,6 +225,7 @@ data class Look(
     val iso: Int = 0,
     val ev: Int = 0,
     val blur: Int = 0,
+    val night: Boolean = false,
 )
 
 val STOCK =
@@ -235,6 +236,7 @@ val STOCK =
         Look("Skin", 9, 6, -6, -5, 13, 22, 6, 9, 12, 7, fade = 4),
         Look("Sunset", 25, 9, 12, 18, 3, 25, 7, 15, 12, 17, teal = 16),
         Look("City", -9, 3, 20, 2, 12, 12, 10, 18, 10, 14, teal = 35),
+        Look("Night", shadows = 74, highlights = 36, night = true),
         Look("Vision 250D", 6, -6, 9, 4, 12, 18, 19, 12, 8, 12, fade = 7, teal = 14),
         Look("Vision 500T", -17, 5, 16, -4, 14, 12, 24, 17, 13, 28, teal = 27),
         Look("Portra 400", 13, 5, -8, -7, 14, 24, 16, 8, 14, 10, fade = 8),
@@ -247,16 +249,33 @@ val STOCK =
         Look("Silver", 0, 0, 23, -100, 9, 8, 27, 21, 9, 8, fade = 6),
     )
 
+// A new built-in look may share a name with an older saved profile.
+// Only disambiguate the built-in so existing filenames and folders stay the same.
+fun availableStocks(profiles: Set<String>): List<Look> {
+    if (profiles.isEmpty()) return STOCK
+    return STOCK.map { stock ->
+        if (stock.name !in profiles) stock
+        else {
+            var label = "${stock.name} (app)"
+            var suffix = 2
+            while (label in profiles) label = "${stock.name} (app ${suffix++})"
+            stock.copy(name = label)
+        }
+    }
+}
+
 fun suggest(text: String): Look {
     val t = text.lowercase(Locale.ROOT)
     fun has(vararg words: String) = words.any(t::contains)
     val chosen =
         when {
             has("black and white", "monochrome") -> "Silver"
+            has("night", "low light", "low-light", "dim light", "in the dark") -> "Night"
             has("food", "cooking", "cake", "dish", "meal", "coffee") -> "Food"
             has("sunset", "dusk", "golden", "sunrise") -> "Sunset"
             has("face", "portrait", "skin", "people", "person", "model") -> "Skin"
-            has("neon", "night", "dark", "club") -> "Cine 800T"
+            has("dark") -> "Night"
+            has("neon", "club") -> "Cine 800T"
             has("city", "street", "building") -> "City"
             has("retro", "vintage") -> "Super 8"
             has("snow", "white", "text") -> "Natural"
@@ -264,6 +283,7 @@ fun suggest(text: String): Look {
         }
     val base = STOCK.first { it.name == chosen }
     return when {
+        base.night -> base
         has("snow", "white", "text", "bright") -> base.copy(highlights = 45, contrast = 13, ev = -4)
         has("dark", "night", "dim") -> base.copy(shadows = 38, grain = 4, ev = 3)
         else -> base

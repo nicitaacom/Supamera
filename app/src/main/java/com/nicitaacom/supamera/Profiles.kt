@@ -75,7 +75,7 @@ fun MainActivity.lookMenu() {
         setLook(p.looks.find { it.name == p.look.name } ?: STOCK.first())
         d.dismiss()
     }
-    if (STOCK.none { it.name == p.look.name })
+    if (p.stocks.none { it.name == p.look.name })
         d.button("Delete profile") {
             val ask = sheet("Delete ${p.look.name}?")
             ask.note("Existing photos and videos will stay in their folders.")
@@ -92,7 +92,8 @@ fun MainActivity.lookMenu() {
 
 private fun MainActivity.saveProfile(look: Look, onSaved: () -> Unit) {
     val d = sheet("Save profile")
-    val name = d.input(if (STOCK.any { it.name == look.name }) "" else look.name, "Profile name")
+    val stocks = prefs.stocks
+    val name = d.input(if (stocks.any { it.name == look.name }) "" else look.name, "Profile name")
     d.note(
         "Saves the film settings, ISO and exposure compensation. This name can also be used for folders and filenames."
     )
@@ -102,7 +103,7 @@ private fun MainActivity.saveProfile(look: Look, onSaved: () -> Unit) {
             s.isEmpty() ||
                 s != safePart(s) ||
                 s.length > 32 ||
-                STOCK.any { it.name.equals(s, true) }
+                stocks.any { it.name.equals(s, true) }
         ) {
             name.error = "Use a unique name up to 32 characters without slashes"
         } else {
@@ -191,7 +192,9 @@ fun MainActivity.director() {
     d.open()
 }
 
-private fun MainActivity.previewProfile(l: Look, close: () -> Unit) {
+private fun MainActivity.previewProfile(suggestion: Look, close: () -> Unit) {
+    val i = STOCK.indexOfFirst { it.name == suggestion.name }
+    val l = if (i < 0) suggestion else suggestion.copy(name = prefs.stocks[i].name)
     val result = sheet("Suggested profile")
     val iso = if (l.iso == 0) "Auto" else l.iso.toString()
     result.note(

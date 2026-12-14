@@ -9,7 +9,7 @@ uniform highp samplerExternalOES frame;
 #else
 uniform sampler2D frame;
 #endif
-uniform float neutral;
+uniform float neutral, night;
 uniform sampler3D cube;
 uniform vec2 pixel;
 uniform vec4 balance, tone, glow, damage, options, guide, transform;
@@ -30,6 +30,31 @@ vec3 src(vec2 p) {
     return texture(frame,p).rgb;
 #endif
 }
+// Reject samples across a bright edge, including small lights against a dark sky.
+vec4 nightNeighbor(vec3 center, vec3 sampleColor) {
+    vec3 d=sampleColor-center;
+    float weight=1.-smoothstep(.007,.036,dot(d,d));
+    return vec4(sampleColor,1.)*weight;
+}
+
+// Keep faint chroma noise from becoming colored patches when lifting near-black values.
+vec3 cleanBlacks(vec3 c, float lum) {
+    float spread=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+    float lowSignal=(1.-smoothstep(.015,.07,lum))*(1.-smoothstep(.03,.08,spread));
+    return mix(c,vec3(lum),lowSignal);
+}
+
+vec3 nightTone(vec3 c, float lum) {
+    // Scale all channels together. A saturated sign can have low luminance
+    // even when one channel is already close to clipping.
+    float peak=max(c.r,max(c.g,c.b));
+    float light=2.*tone.x+guide.w;
+    float lift=light*(1.-peak)*(1.-peak)/(1.+4.*lum);
+    float shoulder=(tone.y+.35*options.w)*.28*max(peak-.58,0.);
+    float gain=1.+lift*smoothstep(.005,.055,lum);
+    return c*(gain-shoulder/max(.001,peak));
+}
+
 void main() {
     vec2 p = (uv-.5)*transform.xy+.5+transform.zw;
     vec2 radius = abs(uv-.5)*2.;
@@ -57,12 +82,7 @@ void main() {
     }
     float lum=clamp(dot(c,weights),0.,1.);
     float shadowNoise=denoise*(1.-smoothstep(.17,.48,lum));
-    // Avoid turning faint sensor chroma noise into colored patches when lifting near-black values.
-    if(guide.w>0.){
-        float spread=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
-        float lowSignal=(1.-smoothstep(.015,.07,lum))*(1.-smoothstep(.03,.08,spread));
-        c=mix(c,vec3(lum),lowSignal);
-    }
+    if(guide.w>0. && night<.5) c=cleanBlacks(c,lum);
     float edge=0.;
     if (guide.x>.5 || guide.z>.0 || shadowNoise>.001) {
         vec3 left=src(p-vec2(pixel.x,0)), right=src(p+vec2(pixel.x,0));
@@ -72,9 +92,22 @@ void main() {
         // Suppress low-contrast shadow speckles. Reject neighbors across a
         // strong edge so thin lights and lettering keep their true outline.
         if(shadowNoise>.001 && defocus<=.001) {
-            vec3 diff=avg-c;
-            float amount=shadowNoise*(1.-smoothstep(.0016,.020,dot(diff,diff)));
-            c+=amount*diff;
+            if(night>.5) {
+                // Reuse the four existing taps and complete a single 3x3 pass.
+                // No temporal accumulation, so moving subjects leave no trails.
+                vec2 diagonal=vec2(pixel.x,-pixel.y);
+                vec4 sum=vec4(inputColor,1.)
+                    +nightNeighbor(inputColor,left)+nightNeighbor(inputColor,right)
+                    +nightNeighbor(inputColor,top)+nightNeighbor(inputColor,bottom)
+                    +nightNeighbor(inputColor,src(p+pixel))+nightNeighbor(inputColor,src(p-pixel))
+                    +nightNeighbor(inputColor,src(p+diagonal))+nightNeighbor(inputColor,src(p-diagonal));
+                vec3 clean=sum.rgb/sum.a;
+                c=mix(c,clean,min(1.,shadowNoise*1.6));
+            } else {
+                vec3 diff=avg-c;
+                float amount=shadowNoise*(1.-smoothstep(.0016,.020,dot(diff,diff)));
+                c+=amount*diff;
+            }
             lum=clamp(dot(c,weights),0.,1.);
         }
         if(guide.z>0.) {
@@ -94,12 +127,16 @@ void main() {
         float gain=1.+lift-roll+contrast/max(lum,.001);
         c*=min(gain,1./max(.001,max(c.r,max(c.g,c.b))));
     } else {
-        // A luminance-dependent shoulder and toe preserve hue in blue skies and deep shade.
-        float shadows=tone.x+guide.w;
-        float protect=tone.y+options.w;
-        float toe=shadows*pow(1.-lum,3.)*min(1.,lum*16.);
-        c=c*(1.+toe*1.35) - protect*max(vec3(0.),c-.60)*.48;
-        if(options.w>0.) c+=.11*(c-.44)*smoothstep(.0,.25,lum)*(1.-smoothstep(.60,1.,lum));
+        if(night>.5) {
+            // Night denoises from the original samples, so clean chroma afterwards.
+            c=nightTone(cleanBlacks(c,lum),lum);
+        } else {
+            float shadows=tone.x+guide.w;
+            float protect=tone.y+options.w;
+            float toe=shadows*pow(1.-lum,3.)*min(1.,lum*16.);
+            c=c*(1.+toe*1.35) - protect*max(vec3(0.),c-.60)*.48;
+            if(options.w>0.) c+=.11*(c-.44)*smoothstep(.0,.25,lum)*(1.-smoothstep(.60,1.,lum));
+        }
         c*=vec3(1.+balance.x*.31+balance.y*.12,1.-balance.y*.19,1.-balance.x*.34+balance.y*.12);
         c+=tone.w*mix(vec3(-.09,.05,.09),vec3(.12,.025,-.11),smoothstep(.18,.75,lum));
         c=mix(vec3(dot(c,weights)),c,1.+balance.w);

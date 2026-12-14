@@ -370,13 +370,17 @@ class PerformanceTest : InstrumentationTestCase() {
         }
     }
 
-    fun testViewfinderRates() {
+    fun testViewfinderRates() = viewfinderRates("City")
+
+    fun testNightViewfinderRates() = viewfinderRates("Night")
+
+    private fun viewfinderRates(name: String) {
         val ctx = instrumentation.targetContext
         Settings(ctx).apply {
             startup = "Photo"
             height = 1080
             fps = 60
-            look = STOCK.first { it.name == "City" }
+            look = STOCK.first { it.name == name }
             peaks = true
             zebra = true
         }
@@ -439,13 +443,14 @@ class PerformanceTest : InstrumentationTestCase() {
                     report(
                         "Active display ${a.display?.refreshRate}Hz, default ${a.prefs.displayFps}fps"
                     )
-                    rates(title, f)
+                    rates("$name $title", f)
                     val current =
                         MainActivity::class
                             .java
                             .getDeclaredField("preview")
                             .apply { isAccessible = true }
                             .get(a) as Preview
+                    assertEquals(name, current.grade.look.name)
                     assertFalse(
                         "Guide leaked into normal $title",
                         current.grade.peaks || current.grade.zebra,
@@ -483,6 +488,8 @@ class PerformanceTest : InstrumentationTestCase() {
     fun testFilm() = runTake(STOCK[2])
 
     fun testWithStamp() = runTake(STOCK[2], fast = true, decorated = true)
+
+    fun testNight() = runTake(STOCK.single { it.night }, decorated = true)
 
     fun testTakeDuringExport() {
         val ctx = instrumentation.targetContext

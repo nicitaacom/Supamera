@@ -168,6 +168,28 @@ class CoreTest {
     }
 
     @Test
+    fun nightKeepsAutomaticExposure() {
+        val night = STOCK.single { it.name == "Night" }
+        assertTrue(night.night)
+        assertEquals(0, night.iso)
+        assertEquals(0, night.ev)
+        assertEquals(0, night.grain)
+        assertEquals(night, suggest("people at night"))
+        assertEquals(night, suggest("low light city"))
+        assertFalse(Look(name = "Night").night)
+        assertEquals("Food", suggest("food on a dark table by a sunny window").name)
+    }
+
+    @Test
+    fun existingNightProfilesKeepTheirNames() {
+        val names = setOf("Night", "Night (app)")
+        val stocks = availableStocks(names)
+        assertTrue(stocks.none { it.name in names })
+        assertEquals("Night (app 2)", stocks.single { it.night }.name)
+        assertEquals(STOCK.filterNot { it.night }, stocks.filterNot { it.night })
+    }
+
+    @Test
     fun offlineSuggestions() {
         assertEquals("Food", suggest("Italian FOOD").name)
         assertTrue(suggest("white text on blue").highlights > 20)

@@ -19,6 +19,12 @@ These layout previews use a synthetic landscape on the SHARK 9. The app opens th
 5. The finished recording renders in the background. The gallery shows saved media and can retry interrupted renders. The temporary source is private and is removed after a successful save. Supamera writes one finished video directly to a hidden gallery entry, verifies it, then publishes it. Recording stops early if the estimated export would use up the remaining space. Keep room for the original and the finished file.
 6. Choose **Photo** and tap **SHOOT**. The [white button](docs/photo-standard.png) has a dark [circle-plus icon](art/shoot.svg) and sits in the same bottom-right corner as REC. The [New Year theme](docs/photo.png) adds snowflakes and a snowy edge. Use the timer icon for delayed captures and three-photo bursts. The gallery can import selected files, apply a look, adjust color, center crop and trim clips. Edits save a copy.
 
+## Night
+
+Scroll past **City** to the [Night thumbnail with a crescent moon](docs/night.png). The look applies to the live viewfinder, JPEG photos and rendered video. It brightens shadows while keeping deep blacks and protecting the colors of bright signs. It uses automatic ISO and shutter speed and adds no film grain. If you already have a profile named Night, the built-in look appears as **Night (app)**.
+
+Tap the selected thumbnail to change **Intensity**, **Lift shadows** and **Protect highlights**. Choose **Settings → Image → Noise reduction → Fast** to reduce speckles around dark subjects. Night processes one frame at a time so moving subjects do not need to hold still for a stack of exposures. It can only reveal detail the sensor captured.
+
 ## Frame rate and preview
 
 **Video format → Frame rate → Auto** reads the screen’s supported modes. A 90 Hz display starts with a 90 fps target and a 240 Hz display starts with a 240 fps target. A manual selection takes precedence until you choose Auto again. Check **Capture target** and **Saved video** for the sensor rate and the output the phone can produce together with the selected resolution and codec.
@@ -55,6 +61,8 @@ The connected Blackview SHARK 9 reported Android 14. The app targets the main re
 
 | Check | Result |
 | --- | --- |
+| Night look | On a synthetic chart, a dark gray patch rose from 34.0 with Natural to 59.7 with Night on a 0–255 scale. Switching Night noise reduction from Off to Fast reduced that patch’s standard deviation from 6.58 to 2.26. The photo and decoded video test covered a blue background and a moving yellow light. |
+| Night performance | Short tests on the 90 Hz display averaged 86.9 preview updates/s in Photo, 87.3 in Video and 86.3 while recording. A private 1080p take captured 30 fps and rendered 273 frames at 90 fps with a 6.1 ms difference between track ends. Outdoor night scenes still need a visual check. |
 | Photo and video preview | The native Photo feed rose from 10 to 30 fps. In a short 90 Hz test the interpolated preview reached 87.0 updates/s in Photo and 89.3 in Video with City. Recording with Food, a timestamp and a histogram averaged 87.0 updates/s. The longest gap during that recording was 22 ms. |
 | Focus and exposure lock | The SHARK 9 extended a 30 ms exposure to 90 ms when locked in low light. Holding the metered shutter and ISO on the manual-capable rear lens kept the sensor at 30 fps. With no export active, locked preview averaged 85.5 updates/s in Photo, 87.1 in Video and 87.6 during recording. |
 | Camera switching | Android touchscreen tests covered Frontal, double-taps on the picture before and during recording, single-tap focus and stopping during a switch. One rear to front to rear take held the picture for 413 ms and 565 ms. The rendered video contained 437 frames at 90 fps. The audio and video tracks ended 9.7 ms apart. |

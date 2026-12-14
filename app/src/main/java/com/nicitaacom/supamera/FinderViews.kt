@@ -29,13 +29,16 @@ class StockTile(ctx: Context, val stock: Look, val accent: Int) : View(ctx) {
                     "686C75/EEEEED/1A1B1E",
                 )
                 .map { row -> row.split("/").map { it.color() } }
+        val daylight = STOCK.filterNot { it.night }.map { it.name }
+        val moonlight = listOf("060E26", "3B5E92", "08162F").map { it.color() }
         val face = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private val index =
-        STOCK.indexOfFirst { it.name == stock.name }
-            .let { if (it < 0) abs(stock.name.hashCode() % 16) else it }
-    private val colors = palette[index]
+        daylight.indexOf(stock.name).let {
+            if (it < 0) abs(stock.name.hashCode() % palette.size) else it
+        }
+    private val colors = if (stock.night) moonlight else palette[index]
     private val bounds = RectF()
     private val clip = Path()
     private val layers = Array(3) { Path() }
@@ -85,7 +88,16 @@ class StockTile(ctx: Context, val stock: Look, val accent: Int) : View(ctx) {
         c.drawRect(bounds, p)
         p.shader = null
         p.color = 0xeaffedcb.toInt()
-        c.drawCircle(w * (.28f + .09f * (index % 6)), h * .38f, h * .115f, p)
+        if (stock.night) {
+            c.drawCircle(w * .7f, h * .32f, h * .103f, p)
+            p.shader = sky
+            c.drawCircle(w * .745f, h * .28f, h * .09f, p)
+            p.shader = null
+            p.color = 0xffdceeff.toInt()
+            c.drawCircle(w * .28f, h * .29f, d, p)
+            c.drawCircle(w * .46f, h * .22f, d * .72f, p)
+            c.drawCircle(w * .54f, h * .36f, d * .68f, p)
+        } else c.drawCircle(w * (.28f + .09f * (index % 6)), h * .38f, h * .115f, p)
         p.color = colors[2]
         for (j in layers.indices) {
             p.alpha = 90 + 80 * j
