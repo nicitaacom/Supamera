@@ -107,7 +107,13 @@ fun Context.chip(
 fun Context.glyph(name: String, desc: String, tone: Int = WHITE, click: () -> Unit) =
     Glyph(this, name, tone).apply { action(desc, click) }
 
-fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: Int?): ToggleButton {
+fun Context.frontalToggle(
+    wide: Boolean,
+    front: Boolean,
+    accent: Int,
+    surface: Int?,
+    duringTake: Boolean = false,
+): ToggleButton {
     val menuRow = surface == null
     val ink = if (front) contrast(accent) else WHITE
     val trackColor = if (menuRow && front) accent else ink and 0x45ffffff
@@ -119,7 +125,14 @@ fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: I
             setLayerInset(1, dp(2), 0, dp(2), 0)
         }
     return ToggleButton(this, null, 0).apply {
-        textOn = getString(R.string.frontal)
+        val title = getString(R.string.frontal)
+        textOn =
+            if (duringTake) {
+                val hint = getString(R.string.double_tap)
+                android.text.SpannableString("$title\n$hint").apply {
+                    setSpan(android.text.style.RelativeSizeSpan(.78f), title.length + 1, length, 0)
+                }
+            } else title
         textOff = textOn
         text = textOn
         isChecked = front
@@ -127,10 +140,14 @@ fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: I
         gravity = if (menuRow) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         includeFontPadding = false
-        isSingleLine = true
+        isSingleLine = !duringTake
+        if (duringTake) {
+            maxLines = 2
+            requireDoubleTap()
+        }
         setAutoSizeTextTypeUniformWithConfiguration(
             9,
-            12,
+            if (duringTake) 14 else 12,
             1,
             android.util.TypedValue.COMPLEX_UNIT_SP,
         )
@@ -147,6 +164,25 @@ fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: I
             compoundDrawablePadding = dp(2)
             pad(2, 6)
         }
+    }
+}
+
+// Touch requires two taps to avoid a lens change from a stray thumb during REC.
+// Keyboard and accessibility activation still use the standard button click.
+private fun ToggleButton.requireDoubleTap() {
+    val gesture =
+        GestureDetector(
+            context,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent) = true
+
+                override fun onDoubleTap(e: MotionEvent) = performClick()
+            },
+        )
+    setOnTouchListener { view, event ->
+        view.isPressed = event.actionMasked == MotionEvent.ACTION_DOWN
+        gesture.onTouchEvent(event)
+        true
     }
 }
 

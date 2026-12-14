@@ -6,38 +6,16 @@ import android.media.MediaFormat
 import android.os.Bundle
 import android.os.SystemClock
 import android.test.InstrumentationTestCase
-import android.view.MotionEvent
-import android.view.View
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 @Suppress("DEPRECATION")
 class SwitchLensTest : InstrumentationTestCase() {
-    private fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
+    private fun ui(f: () -> Unit) = instrumentation.cameraUi(f)
 
     private fun report(s: String) =
         instrumentation.sendStatus(0, Bundle().apply { putString("report", s) })
-
-    private fun tap(view: View) {
-        val down = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            ui {
-                val event =
-                    MotionEvent.obtain(
-                        down,
-                        SystemClock.uptimeMillis(),
-                        action,
-                        view.width / 2f,
-                        view.height / 2f,
-                        0,
-                    )
-                view.dispatchTouchEvent(event)
-                event.recycle()
-            }
-            Thread.sleep(if (action == MotionEvent.ACTION_UP) 100 else 45)
-        }
-    }
 
     fun testRoundTrip() = record(false)
 
@@ -59,17 +37,6 @@ class SwitchLensTest : InstrumentationTestCase() {
             val actual = a.events.poll(8, TimeUnit.SECONDS)
             assertEquals(a.lastWarning, event, actual)
         }
-        fun control(label: String) {
-            ui {
-                val matches = arrayListOf<View>()
-                (a.finder.parent as View).findViewsWithText(
-                    matches,
-                    label,
-                    View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
-                )
-                matches.single { it.contentDescription == label }.performClick()
-            }
-        }
         val out = File.createTempFile("switch", ".mp4", ctx.cacheDir)
         try {
             expect("ready")
@@ -77,27 +44,41 @@ class SwitchLensTest : InstrumentationTestCase() {
             if (a.camera.lenses.none { it.front } || rear.front) return
             val rotation = rear.rotation(a.displayDegrees)
             Thread.sleep(650)
-            control("Record")
+            if (!stopDuringSwitch) {
+                for (front in listOf(true, false)) {
+                    instrumentation.cameraTap(a, if (front) null else "Frontal", twice = true)
+                    ui { assertEquals("Double-tap before REC", front, a.lens.front) }
+                    expect("ready")
+                    Thread.sleep(350)
+                }
+            }
+            instrumentation.cameraTap(a, "Record")
             expect("started")
             val start = SystemClock.elapsedRealtime()
             Thread.sleep(340)
-            tap(a.finder)
+            instrumentation.cameraTap(a)
             Thread.sleep(540)
             ui { assertTrue("Single tap must still focus during REC", a.controls.tapX >= 0f) }
             if (stopDuringSwitch) {
-                tap(a.finder)
-                tap(a.finder)
-                control("Stop recording")
+                instrumentation.cameraTap(a, twice = true)
+                instrumentation.cameraTap(a, "Stop recording")
                 val next = a.events.poll(6, TimeUnit.SECONDS)
                 if (next == "front") expect("saved") else assertEquals("saved", next)
                 assertTrue(measure(checkNotNull(a.clip)).frames > 10)
                 expect("ready")
                 return
             }
+            instrumentation.cameraTap(a, "Frontal")
+            Thread.sleep(400)
+            ui { assertFalse("A stray tap changed camera", a.lens.front) }
+            assertTrue(a.events.isEmpty())
             for (event in listOf("front", "rear")) {
                 val before = SystemClock.elapsedRealtime()
-                tap(a.finder)
-                tap(a.finder)
+                instrumentation.cameraTap(
+                    a,
+                    if (event == "front") "Frontal" else null,
+                    twice = true,
+                )
                 expect(event)
                 report(
                     "$event at ${SystemClock.elapsedRealtime()-start} ms, switch ${SystemClock.elapsedRealtime()-before} ms, sensor ${a.lens.angle}°, warning ${a.lastWarning}"
@@ -110,7 +91,7 @@ class SwitchLensTest : InstrumentationTestCase() {
                 Thread.sleep(1050)
             }
             val elapsed = SystemClock.elapsedRealtime() - start
-            control("Stop recording")
+            instrumentation.cameraTap(a, "Stop recording")
             expect("saved")
             val route = checkNotNull(a.savedRoute)
             val file = checkNotNull(a.clip)

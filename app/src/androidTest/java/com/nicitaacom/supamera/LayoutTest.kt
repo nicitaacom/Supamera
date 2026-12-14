@@ -11,6 +11,8 @@ import java.io.File
 
 @Suppress("DEPRECATION")
 class LayoutTest : InstrumentationTestCase() {
+    private fun ui(f: () -> Unit) = instrumentation.cameraUi(f)
+
     fun testCancelAndRestartTimer() {
         val ctx = instrumentation.targetContext
         val a =
@@ -19,7 +21,6 @@ class LayoutTest : InstrumentationTestCase() {
             ) as LayoutActivity
         val count =
             MainActivity::class.java.getDeclaredField("countdown").apply { isAccessible = true }
-        fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
         fun control(name: String): View {
             val root = a.finder.parent as android.view.ViewGroup
             val hud = root.getChildAt(root.childCount - 1) as android.view.ViewGroup
@@ -80,7 +81,6 @@ class LayoutTest : InstrumentationTestCase() {
             instrumentation.startActivitySync(
                 Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ) as LayoutActivity
-        fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
         val original = a.prefs.look
         val minimal = a.prefs.minimal
         val show = a.prefs.showFilms
@@ -173,7 +173,6 @@ class LayoutTest : InstrumentationTestCase() {
             instrumentation.startActivitySync(
                 Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ) as LayoutActivity
-        fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
         fun save(name: String, v: View) {
             Thread.sleep(640)
             ui {
@@ -230,6 +229,24 @@ class LayoutTest : InstrumentationTestCase() {
                     val stamp = hud.findViewWithTextTag("Timestamp settings")
                     assertEquals(button.right, stamp.right)
                     assertTrue(stamp.bottom < button.top)
+                } else if (a.camera.lenses.any { it.front != a.lens.front }) {
+                    val control = hud.findViewWithTextTag("Frontal") as android.widget.ToggleButton
+                    val pause = hud.findViewWithTextTag("Pause recording")
+                    assertTrue(control.isShown && control.isEnabled)
+                    assertEquals(a.lens.front, control.isChecked)
+                    assertEquals("Frontal\nDouble-tap", control.text.toString())
+                    assertEquals(2, control.lineCount)
+                    assertTrue(control.left >= 0 && control.right <= hud.width)
+                    assertTrue(control.bottom <= pause.top || control.right < pause.left)
+                    assertTrue(pause.right < button.left)
+                    if (!minimal && a.prefs.lockTools) {
+                        val lock = hud.findViewWithTextTag("Lock focus and exposure")
+                        val box = Rect()
+                        val lockBox = Rect()
+                        control.getHitRect(box)
+                        lock.getHitRect(lockBox)
+                        assertFalse(Rect.intersects(box, lockBox))
+                    }
                 }
             }
         }
@@ -277,6 +294,7 @@ class LayoutTest : InstrumentationTestCase() {
             }
             instrumentation.waitForIdleSync()
             if (example != null) save(example, root)
+            else Thread.sleep(android.view.ViewConfiguration.getDoubleTapTimeout() + 50L)
             ui {
                 assertEquals("Frontal", toggle().text.toString())
                 assertTrue(toggle().width > 0)
@@ -313,6 +331,8 @@ class LayoutTest : InstrumentationTestCase() {
             ui { (a.finder.parent as View).findViewWithTextTag("Skin").performClick() }
             checkFrontal("frontal")
             checkRecordLayout(true, false)
+            save("stop-portrait", a.finder.parent as View)
+            checkRecordLayout(true, true)
             checkRecordLayout(false, true)
             save("minimal", a.finder.parent as View)
             checkFrontal()
@@ -435,6 +455,7 @@ class LayoutTest : InstrumentationTestCase() {
             ui { a.decoration = Season.NEW_YEAR }
             checkRecordLayout(true, false)
             save("stop", a.finder.parent as View)
+            checkRecordLayout(true, true)
             checkRecordLayout(false, true)
             ui { a.prefs.look = STOCK.first() }
             checkRecordLayout(false, false)

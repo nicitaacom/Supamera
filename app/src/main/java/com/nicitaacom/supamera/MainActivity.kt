@@ -80,6 +80,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var recording = false
     private var switchingLens = false
     private var otherLens: Lens? = null
+    private var lastPreviewSwitch = 0L
     private var paused = false
     private var pending = false
     private var startedAt = 0L
@@ -428,6 +429,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         cancelCountdown()
         main.removeCallbacks(resetFocus)
         overlay.focusX = -1f
+        if (lens.front != l.front) otherLens = lens
         lens = l
         noFast = false
         controls = Controls(video = video)
@@ -435,13 +437,24 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         openLens()
     }
 
-    private fun switchDuringTake() {
-        if (!recording || switchingLens || pending) return
-        val next =
-            otherLens?.takeIf { it.front != lens.front }
-                ?: camera.lenses.firstOrNull { it.front != lens.front }
+    private fun oppositeLens() =
+        otherLens?.takeIf { it.front != lens.front }
+            ?: camera.lenses.firstOrNull { it.front != lens.front }
+
+    private fun switchFacing() {
+        if (!active || switchingLens || pending) return
+        val next = oppositeLens()
         if (next == null) {
             toast("No other camera available")
+            return
+        }
+        if (!recording) {
+            // Frontal reacts to the first click before REC. A second tap on the
+            // replacement button must not immediately switch back.
+            val now = SystemClock.uptimeMillis()
+            if (video && now - lastPreviewSwitch <= ViewConfiguration.getDoubleTapTimeout()) return
+            lastPreviewSwitch = now
+            switchLens(next)
             return
         }
         otherLens = lens
@@ -478,14 +491,15 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private fun bindTouch() {
         val scale =
             ScaleGestureDetector(
-                this,
-                object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    override fun onScale(d: ScaleGestureDetector): Boolean {
-                        zoom(controls.zoom * d.scaleFactor)
-                        return true
-                    }
-                },
-            )
+                    this,
+                    object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        override fun onScale(d: ScaleGestureDetector): Boolean {
+                            zoom(controls.zoom * d.scaleFactor)
+                            return true
+                        }
+                    },
+                )
+                .apply { isQuickScaleEnabled = false }
         val tap =
             GestureDetector(
                 this,
@@ -495,17 +509,17 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     override fun onDown(e: MotionEvent) = true
 
                     override fun onSingleTapUp(e: MotionEvent): Boolean {
-                        pendingFocus = recording
-                        return recording || focus(e)
+                        pendingFocus = video
+                        return video || focus(e)
                     }
 
                     override fun onSingleTapConfirmed(e: MotionEvent): Boolean =
-                        pendingFocus && recording && focus(e)
+                        pendingFocus && video && focus(e)
 
                     override fun onDoubleTap(e: MotionEvent): Boolean {
                         pendingFocus = false
-                        if (!recording) return false
-                        switchDuringTake()
+                        if (!video) return false
+                        switchFacing()
                         return true
                     }
 
@@ -757,7 +771,6 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             return
         }
         recording = true
-        otherLens = null
         switchingLens = false
         paused = false
         outputBitsPerSecond = route.bitrate.toLong() + prefs.audio * 1000L
@@ -1175,6 +1188,18 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             hud.place(rail!!, 47, if (wide) 126 else 168, right, end + 2)
             if (!wide) rail!!.translationY = -dp(72).toFloat()
         }
+        val inset = 12
+        val captureWidth = 104
+        val captureHeight = 54
+        val pauseWidth = 52
+        val pauseInset = inset + captureWidth + 10
+        val switchInset = pauseInset + pauseWidth + 10
+        val switchWidth = 108
+        val recordSwitch = recording && oppositeLens() != null
+        val stackSwitch = w < dp(switchInset + switchWidth + inset)
+        val lockInset =
+            if (recordSwitch && !stackSwitch) switchInset + switchWidth + 10 else switchInset + 6
+        val inlineLock = wide && recording && w >= dp(lockInset + 48)
         if (!simple && prefs.lockTools) {
             lock =
                 glyph("unlock", "Lock focus and exposure") { toggleLock() }
@@ -1185,8 +1210,9 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 40,
                 40,
                 Gravity.RIGHT or Gravity.BOTTOM,
-                if (wide && recording) 194 else end + 8,
-                if (wide && recording) 19
+                if (inlineLock) lockInset else if (recording) inset else end + 8,
+                if (inlineLock) 19
+                else if (wide && recording) 80
                 else if (wide) 54 else base + strip + (if (quick) 49 else 8),
             )
         }
@@ -1253,9 +1279,6 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         // Anchor the entire hit target to the safe bottom-right corner. Changing the
         // controls, film strip, or recording state must never move it under the thumb.
         val corner = Gravity.BOTTOM or Gravity.RIGHT
-        val captureWidth = 104
-        val captureHeight = 54
-        val inset = 12
         val captureView = captureButton(video, recording) { capture() }
         if (winter && !video) captureView.decorate(theme, Trim.SHUTTER)
         if (decorated && video) {
@@ -1278,7 +1301,25 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                         pause()
                     }
                     .apply { background = round(SHADE, 12, 0x55ffffff) }
-            hud.place(pauseView, 52, captureHeight, corner, captureWidth + inset + 10, inset)
+            hud.place(pauseView, pauseWidth, captureHeight, corner, pauseInset, inset)
+            if (recordSwitch) {
+                val control = frontalToggle(true, lens.front, accent, RAISED, duringTake = true)
+                control.action(getString(R.string.frontal)) {
+                    switchFacing()
+                    control.isChecked = lens.front
+                    control.isEnabled = !switchingLens
+                }
+                if (stackSwitch)
+                    hud.place(
+                        control,
+                        switchWidth,
+                        captureHeight,
+                        bottom,
+                        inset,
+                        inset + captureHeight + 10,
+                    )
+                else hud.place(control, switchWidth, captureHeight, corner, switchInset, inset)
+            }
             return
         }
 
@@ -1336,7 +1377,6 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             tool(glyph("tune", "Film adjustments") { lookMenu() }, "Looks")
             tool(glyph("spark", "Scene profiles", accent) { director() }, "Profiles")
         }
-        val opposite = camera.lenses.firstOrNull { it.front != lens.front }
         val frontalSurface =
             when {
                 sideList -> null
@@ -1346,10 +1386,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val frontal = frontalToggle(wide, lens.front, accent, frontalSurface)
         val frontalLabel = getString(R.string.frontal)
         frontal.action(frontalLabel) {
-            opposite?.let(::switchLens)
+            switchFacing()
             frontal.isChecked = lens.front
         }
-        frontal.isEnabled = opposite != null
+        frontal.isEnabled = oppositeLens() != null
         frontal.setOnLongClickListener {
             lensMenu()
             true
