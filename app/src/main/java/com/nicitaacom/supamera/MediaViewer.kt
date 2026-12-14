@@ -21,7 +21,7 @@ private class MediaViewer(
     private val trash: Boolean,
     private val changed: () -> Unit,
 ) : Dialog(host, android.R.style.Theme_Material_NoActionBar) {
-    private val image = ImageView(host)
+    private val image = GalleryPhotoView(host)
     private var video: VideoView? = null
     private val title = host.label(item.title, 15f, WHITE, true)
     private val info = host.label("", 13f, DIM)

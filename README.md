@@ -21,6 +21,8 @@ These layout previews use a synthetic landscape on the SHARK 9. The app opens th
 
 ## Gallery
 
+Open a photo and spread two fingers to zoom in up to 6×. Drag with one finger to look around or pinch back to fit the whole photo. Double-tap a detail to zoom in, then double-tap again to reset. Switching between **Original** and **Enhanced** keeps the same area in view.
+
 Open a photo and tap **AI Enhance**. Switch between **Original** and **Enhanced** to compare them, then choose **Save copy** with Enhanced selected. The copy is a JPEG in the original Supamera folder. **Import photo or video** also supports enhancement for photos. Imported photos use the configured photo naming template and the Enhanced preset folder if folders are enabled. The original stays unchanged. As with other gallery edits, large inputs are scaled to fit 18 megapixels and 5,000 pixels on the longest side.
 
 The app estimates scene brightness and grain. A small neural network on the phone’s GPU uses neighboring pixels to reduce noise and preserve edges. The app adjusts shadows, highlights and color based on the scene. The model ships with Supamera and runs offline without an API key, network requests or downloads. It was [trained on synthetic examples](tools/train_enhance.py). It can soften fine textures or change intentional film grain. Compare the result before saving.

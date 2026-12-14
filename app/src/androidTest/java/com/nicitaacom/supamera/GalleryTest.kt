@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.test.InstrumentationTestCase
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
 import android.widget.GridView
@@ -194,6 +196,82 @@ class GalleryTest : InstrumentationTestCase() {
     }
 
     private fun ui(f: () -> Unit) = instrumentation.cameraUi(f)
+
+    fun testPinchPhoto() = ui {
+        val view = GalleryPhotoView(ctx)
+        val unit = ctx.dp(30)
+        view.layout(0, 0, 12 * unit, 9 * unit)
+        view.setImageBitmap(Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888))
+        var time = SystemClock.uptimeMillis()
+        var down = time
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        fun touch(action: Int, vararg xs: Float) {
+            val fingers = Array(xs.size) {
+                MotionEvent.PointerProperties().apply {
+                    id = it
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                }
+            }
+            val points = Array(xs.size) {
+                MotionEvent.PointerCoords().apply {
+                    x = xs[it] * unit
+                    y = 4.5f * unit
+                }
+            }
+            time += 16
+            if (action == MotionEvent.ACTION_DOWN) down = time
+            val event =
+                MotionEvent.obtain(
+                    down, time, action, xs.size, fingers, points,
+                    0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+                )
+            try {
+                assertTrue(view.dispatchTouchEvent(event))
+            } finally {
+                event.recycle()
+            }
+        }
+        fun bounds(left: Float, top: Float, width: Float) {
+            val rect = RectF(view.drawable.bounds)
+            view.imageMatrix.mapRect(rect)
+            assertEquals(left * unit, rect.left, .1f)
+            assertEquals(top * unit, rect.top, .1f)
+            assertEquals(width * unit, rect.width(), .1f)
+        }
+
+        bounds(0f, 0f, 12f)
+        touch(MotionEvent.ACTION_DOWN, 5f)
+        touch(MotionEvent.ACTION_POINTER_DOWN or second, 5f, 9f)
+        touch(MotionEvent.ACTION_MOVE, 3.5f, 9.5f)
+        // The point at x = 7 moves to x = 6 while the span doubles.
+        touch(MotionEvent.ACTION_MOVE, 2f, 10f)
+        bounds(-8f, -4.5f, 24f)
+        touch(MotionEvent.ACTION_POINTER_UP or second, 2f, 10f)
+        touch(MotionEvent.ACTION_MOVE, 3f)
+        bounds(-7f, -4.5f, 24f)
+        touch(MotionEvent.ACTION_MOVE, 11f)
+        touch(MotionEvent.ACTION_UP, 11f)
+        bounds(0f, -4.5f, 24f)
+        view.setImageBitmap(Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888))
+        bounds(0f, -4.5f, 24f)
+
+        touch(MotionEvent.ACTION_DOWN, 1f)
+        touch(MotionEvent.ACTION_POINTER_DOWN or second, 1f, 11f)
+        touch(MotionEvent.ACTION_MOVE, 2f, 10f)
+        touch(MotionEvent.ACTION_MOVE, 4.5f, 7.5f)
+        touch(MotionEvent.ACTION_POINTER_UP or second, 4.5f, 7.5f)
+        touch(MotionEvent.ACTION_UP, 4.5f)
+        bounds(0f, 0f, 12f)
+        repeat(2) {
+            touch(MotionEvent.ACTION_DOWN, 3f)
+            touch(MotionEvent.ACTION_UP, 3f)
+            time += 60
+        }
+        bounds(-3f, -4.5f, 24f)
+        assertTrue(view.performClick())
+        view.layout(0, 0, 12 * unit, 15 * unit)
+        bounds(0f, 3f, 12f)
+    }
 
     private fun await(what: String, condition: () -> Boolean) {
         val until = SystemClock.elapsedRealtime() + 7000
