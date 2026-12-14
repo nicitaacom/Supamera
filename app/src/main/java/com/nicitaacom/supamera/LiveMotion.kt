@@ -33,7 +33,9 @@ internal class LiveMotion(context: Context) : Closeable {
     val hasWork
         get() = ready || step < steps
 
-    fun stage(w: Int, h: Int, angle: Int, mirror: Boolean, grade: Grade, ns: Long) {
+    // The last committed camera frame can guide Night when the view is
+    // unchanged. Never read the pending render target or an interpolated frame.
+    fun stage(w: Int, h: Int, angle: Int, mirror: Boolean, grade: Grade, ns: Long): Int {
         val scale = min(1.0, 1280.0 / max(w, h))
         val x = max(1, (w * scale).roundToInt())
         val y = max(1, (h * scale).roundToInt())
@@ -51,6 +53,9 @@ internal class LiveMotion(context: Context) : Closeable {
         inputNs = ns
         ready = true
         frames[pending].target()
+        return if (grade.look.night && lastNs > 0L && ns - lastNs in 1..80_000_000L)
+            frames[latest].id
+        else 0
     }
 
     fun reset() {

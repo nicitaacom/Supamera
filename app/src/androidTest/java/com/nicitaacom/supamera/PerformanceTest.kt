@@ -1,9 +1,12 @@
 package com.nicitaacom.supamera
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.opengl.EGL14
 import android.os.Bundle
 import android.os.SystemClock
@@ -155,6 +158,7 @@ class PerformanceTest : InstrumentationTestCase() {
             }
             if (decorated) {
                 val route = a.route()
+                if (look.night) compareShadows(clip, a.grade())
                 val out = File.createTempFile("private-stamped", ".mp4", ctx.cacheDir)
                 try {
                     val result =
@@ -195,6 +199,62 @@ class PerformanceTest : InstrumentationTestCase() {
                 a.finish()
             }
             a.clip?.delete()
+        }
+    }
+
+    // Measure both looks on the same exposure. Select locally smooth, dim
+    // slopes from the input. Texture and illumination depend on the scene,
+    // so the repeatable pass/fail comparison uses the chart in NightTest.
+    private fun compareShadows(clip: File, grade: Grade) {
+        val ctx = instrumentation.targetContext
+        val reader = MediaMetadataRetriever()
+        val source =
+            try {
+                reader.setDataSource(clip.path)
+                reader.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST)!!
+            } finally {
+                reader.release()
+            }
+        val city =
+            renderPhoto(
+                ctx,
+                source,
+                grade.copy(look = STOCK.first { it.name == "City" }.copy(grain = 0)),
+            )
+        val night = renderPhoto(ctx, source, grade)
+        try {
+            fun Bitmap.light(x: Int, y: Int): Double {
+                val c = getPixel(x, y)
+                return .2126 * Color.red(c) + .7152 * Color.green(c) + .0722 * Color.blue(c)
+            }
+            fun Bitmap.residual(x: Int, y: Int): Double {
+                val mean =
+                    (light(x - 1, y) + light(x + 1, y) + light(x, y - 1) + light(x, y + 1)) * .25
+                return abs(light(x, y) - mean)
+            }
+            var count = 0
+            var citySum = 0.0
+            var nightSum = 0.0
+            for (y in 16 until source.height - 16 step 5) for (x in
+                16 until source.width - 16 step 5) {
+                if (source.light(x, y) !in 10.0..85.0) continue
+                val across = abs(source.light(x + 14, y) - source.light(x - 14, y))
+                val down = abs(source.light(x, y + 14) - source.light(x, y - 14))
+                if (max(across, down) !in 12.0..85.0 || source.residual(x, y) > 24) continue
+                count++
+                citySum += city.residual(x, y)
+                nightSum += night.residual(x, y)
+            }
+            if (count >= 100)
+                report(
+                    "Private frame local brightness deviation over $count samples, City (grain off) %.2f and Night %.2f"
+                        .format(citySum / count, nightSum / count)
+                )
+            else report("Too few dim transition samples for a scene comparison")
+        } finally {
+            source.recycle()
+            city.recycle()
+            night.recycle()
         }
     }
 

@@ -296,16 +296,21 @@ data class Grade(
     val neutral = look == Look(name = look.name, ev = look.ev, iso = look.iso)
 }
 
-class Film(private val ctx: Context, private val live: Boolean = false) {
+class Film(
+    private val ctx: Context,
+    private val live: Boolean = false,
+    private val denoiseOnly: Boolean = false,
+) {
     private val program =
         if (!live) ctx.shader("film")
         else {
             val shader = ctx.shaderSource("film")
+            val pass = if (denoiseOnly) "\n#define NIGHT_INPUT" else ""
             Program(
                 shader
                     .replace(
                         "#version 300 es",
-                        "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\n#define LIVE_CAMERA",
+                        "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\n#define LIVE_CAMERA$pass",
                     )
                     .replace("// CAMERA_UV", CAMERA_UV)
             )
@@ -320,10 +325,13 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
         rotation: Int,
         mirror: Boolean,
         motionInput: Boolean = false,
+        previous: Int = 0,
     ) {
         program.use()
         src.bindTransform(program, rotation, mirror)
         program.f("motionInput", if (motionInput) 1f else 0f)
+        program.bind("previous", previous, 2)
+        program.f("hasPrevious", if (previous != 0) 1f else 0f)
         draw(src.id, w, h, g, time)
     }
 
@@ -357,17 +365,11 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
         dy: Float = 0f,
     ) {
         val l = g.look
-        if (current != l.lut) loadLut(l.lut)
+        if (!denoiseOnly && current != l.lut) loadLut(l.lut)
         with(program) {
             use()
             bind("frame", id, 0, if (live) GL_TEXTURE_EXTERNAL_OES else GL_TEXTURE_2D)
-            f("neutral", if (g.neutral) 1f else 0f)
-            f("night", if (l.night) 1f else 0f)
-            bind("cube", lut, 1, GL_TEXTURE_3D)
             xy("pixel", 1f / w, 1f / h)
-            vec("transform", sx, sy, dx, dy)
-            f("time", time)
-            f("defocus", l.blur / 100f)
             f(
                 "denoise",
                 when (g.denoise) {
@@ -376,6 +378,17 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
                     else -> 0f
                 },
             )
+            if (denoiseOnly) {
+                vec("options", l.intensity / 100f, 0f, 0f, 0f)
+                draw()
+                return
+            }
+            f("neutral", if (g.neutral) 1f else 0f)
+            f("night", if (l.night) 1f else 0f)
+            bind("cube", lut, 1, GL_TEXTURE_3D)
+            vec("transform", sx, sy, dx, dy)
+            f("time", time)
+            f("defocus", l.blur / 100f)
             vec("balance", l.warmth / 100f, l.tint / 100f, l.contrast / 100f, l.saturation / 100f)
             vec("tone", l.shadows / 100f, l.highlights / 100f, l.fade / 100f, l.teal / 100f)
             vec("glow", l.bloom / 100f, l.halo / 100f, l.vignette / 100f, l.leak / 100f)

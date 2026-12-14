@@ -139,7 +139,7 @@ class Preview(
                             smooth = it
                             vsync = Choreographer.getInstance()
                         }
-                live.stage(s.width, s.height, angle, flip, settings, timestamp)
+                val previous = live.stage(s.width, s.height, angle, flip, settings, timestamp)
                 film.drawPreview(
                     src,
                     s.width,
@@ -149,6 +149,7 @@ class Preview(
                     angle,
                     flip,
                     motionInput = true,
+                    previous = previous,
                 )
                 schedule()
                 return

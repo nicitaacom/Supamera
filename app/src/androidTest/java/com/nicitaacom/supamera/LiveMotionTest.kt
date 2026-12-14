@@ -50,7 +50,8 @@ class LiveMotionTest : InstrumentationTestCase() {
                                     canvas.drawBitmap(wall, 0f, 0f, null)
                                     surface.unlockCanvasAndPost(canvas)
                                     camera.acquire()
-                                    motion.stage(w, h, 0, false, grade, (index + 1) * 33333333L)
+                                    val previous =
+                                        motion.stage(w, h, 0, false, grade, (index + 1) * 33333333L)
                                     film.drawPreview(
                                         camera,
                                         w,
@@ -60,6 +61,7 @@ class LiveMotionTest : InstrumentationTestCase() {
                                         0,
                                         false,
                                         true,
+                                        previous,
                                     )
                                     var step = 0
                                     while (motion.hasWork) {

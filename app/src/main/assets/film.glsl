@@ -5,6 +5,8 @@ in vec2 uv;
 out vec4 color;
 #ifdef LIVE_CAMERA
 uniform highp samplerExternalOES frame;
+uniform sampler2D previous;
+uniform float hasPrevious;
 // CAMERA_UV
 #else
 uniform sampler2D frame;
@@ -30,12 +32,66 @@ vec3 src(vec2 p) {
     return texture(frame,p).rgb;
 #endif
 }
-// Reject samples across a bright edge, including small lights against a dark sky.
-vec4 nightNeighbor(vec3 center, vec3 sampleColor) {
-    vec3 d=sampleColor-center;
-    float weight=1.-smoothstep(.007,.036,dot(d,d));
+// Use a robust local guide. Comparing every tap to the noisy center alone
+// isolates bright speckles and makes them stand out after lifting shadows.
+vec4 nightNeighbor(vec3 reference, vec3 sampleColor, float cutoff) {
+    vec3 d=sampleColor-reference;
+    float y=dot(d,weights);
+    float weight=1.-smoothstep(.0024,cutoff,y*y+.12*dot(d,d));
     return vec4(sampleColor,1.)*weight;
 }
+
+vec4 nightDiagonals(vec2 p, vec3 reference, float radius) {
+    vec2 d=pixel*radius, r=vec2(d.x,-d.y);
+    // Bilinear averages have less noise. Be stricter so a tap straddling a
+    // narrow bright line cannot paint a pale fringe beside it.
+    return nightNeighbor(reference,src(p+d),.011)+nightNeighbor(reference,src(p-d),.011)
+        +nightNeighbor(reference,src(p+r),.011)+nightNeighbor(reference,src(p-r),.011);
+}
+
+vec3 cleanNight(vec2 p, vec3 c, vec3 left, vec3 right, vec3 top, vec3 bottom) {
+    vec3 lo=min(min(left,right),min(top,bottom));
+    vec3 hi=max(max(left,right),max(top,bottom));
+    vec3 mid=(left+right+top+bottom-lo-hi)*.5;
+    float difference=abs(dot(mid-c,weights));
+    // A lone noisy pixel surrounded by similar neighbors can be farther
+    // from their median than an edge. Keep thin lines and point lights.
+    float uniformity=1.-smoothstep(.04,.11,dot(hi-lo,weights));
+    float edge=mix(smoothstep(.060,.135,difference),smoothstep(.15,.29,difference),uniformity);
+    vec3 reference=mix(c,mid,.75*(1.-edge));
+    vec4 local=vec4(c,1.)+nightNeighbor(reference,left,.025)+nightNeighbor(reference,right,.025)
+        +nightNeighbor(reference,top,.025)+nightNeighbor(reference,bottom,.025)
+        +nightDiagonals(p,reference,1.5)*1.5;
+    // Fractional offsets use the texture's bilinear samples to reach beyond
+    // the 2x2 color blocks in camera and video frames.
+    vec2 x=vec2(pixel.x*2.5,0.), y=vec2(0.,pixel.y*2.5);
+    vec4 wide=local+2.*(nightNeighbor(reference,src(p+x),.014)+nightNeighbor(reference,src(p-x),.014)
+        +nightNeighbor(reference,src(p+y),.014)+nightNeighbor(reference,src(p-y),.014));
+    if(denoise>.7) wide+=nightDiagonals(p,reference,3.5)*2.;
+    vec3 nearColor=local.rgb/local.a, farColor=wide.rgb/wide.a;
+    // Smooth colored blotches over a wider area than brightness detail.
+    // Estimate strength from the neighborhood, avoiding a noisy cutoff.
+    float shade=1.-smoothstep(.10,.62,dot(nearColor,weights));
+    float amount=mix(.40,.94,shade)+.16*(denoise-.56);
+    vec3 fine=mix(nearColor,farColor,shade*.54);
+    float light=dot(mix(c,fine,amount),weights);
+    vec3 chroma=mix(c,farColor,.75+.23*shade);
+    return clamp(chroma+(light-dot(chroma,weights)),0.,1.);
+}
+
+#ifdef LIVE_CAMERA
+// Only reuse a previous exposure where the signal agrees. A moving edge,
+// changing light or color change should take effect in the very first frame.
+vec3 steadyNight(vec3 c) {
+    if(hasPrevious<.5) return c;
+    vec3 d=texture(previous,uv).rgb-c;
+    float change=abs(dot(d,weights));
+    float channel=max(abs(d.r),max(abs(d.g),abs(d.b)));
+    float match=(1.-smoothstep(.012,.050,change))*(1.-smoothstep(.028,.090,channel));
+    float shade=1.-smoothstep(.24,.68,dot(c,weights));
+    return c+d*(match*shade*(.40+.25*denoise));
+}
+#endif
 
 // Keep faint chroma noise from becoming colored patches when lifting near-black values.
 vec3 cleanBlacks(vec3 c, float lum) {
@@ -48,14 +104,21 @@ vec3 nightTone(vec3 c, float lum) {
     // Scale all channels together. A saturated sign can have low luminance
     // even when one channel is already close to clipping.
     float peak=max(c.r,max(c.g,c.b));
-    float light=2.*tone.x+guide.w;
-    float lift=light*(1.-peak)*(1.-peak)/(1.+4.*lum);
+    // A gentle toe limits the gain on the darkest few sensor levels.
+    float light=1.30*tone.x+.7*guide.w;
+    float lift=light*(1.-peak)*(1.-peak)/(1.+2.*lum);
     float shoulder=(tone.y+.35*options.w)*.28*max(peak-.58,0.);
-    float gain=1.+lift*smoothstep(.005,.055,lum);
+    float gain=1.+lift*lum/(lum+.020);
     return c*(gain-shoulder/max(.001,peak));
 }
 
 void main() {
+#ifdef NIGHT_INPUT
+    vec2 x=vec2(pixel.x,0.), y=vec2(0.,pixel.y);
+    vec3 center=src(uv);
+    vec3 clean=cleanNight(uv,center,src(uv-x),src(uv+x),src(uv-y),src(uv+y));
+    color=vec4(mix(center,steadyNight(clean),options.x),1.);
+#else
     vec2 p = (uv-.5)*transform.xy+.5+transform.zw;
     vec2 radius = abs(uv-.5)*2.;
     float stamp=floor(time*24.);
@@ -81,7 +144,7 @@ void main() {
         }
     }
     float lum=clamp(dot(c,weights),0.,1.);
-    float shadowNoise=denoise*(1.-smoothstep(.17,.48,lum));
+    float shadowNoise=night>.5 ? denoise : denoise*(1.-smoothstep(.17,.48,lum));
     if(guide.w>0. && night<.5) c=cleanBlacks(c,lum);
     float edge=0.;
     if (guide.x>.5 || guide.z>.0 || shadowNoise>.001) {
@@ -93,16 +156,7 @@ void main() {
         // strong edge so thin lights and lettering keep their true outline.
         if(shadowNoise>.001 && defocus<=.001) {
             if(night>.5) {
-                // Reuse the four existing taps and complete a single 3x3 pass.
-                // No temporal accumulation, so moving subjects leave no trails.
-                vec2 diagonal=vec2(pixel.x,-pixel.y);
-                vec4 sum=vec4(inputColor,1.)
-                    +nightNeighbor(inputColor,left)+nightNeighbor(inputColor,right)
-                    +nightNeighbor(inputColor,top)+nightNeighbor(inputColor,bottom)
-                    +nightNeighbor(inputColor,src(p+pixel))+nightNeighbor(inputColor,src(p-pixel))
-                    +nightNeighbor(inputColor,src(p+diagonal))+nightNeighbor(inputColor,src(p-diagonal));
-                vec3 clean=sum.rgb/sum.a;
-                c=mix(c,clean,min(1.,shadowNoise*1.6));
+                c=cleanNight(p,inputColor,left,right,top,bottom);
             } else {
                 vec3 diff=avg-c;
                 float amount=shadowNoise*(1.-smoothstep(.0016,.020,dot(diff,diff)));
@@ -167,6 +221,12 @@ void main() {
         c=mix(inputColor,c,options.x);
         if(motionInput<.5) c=filmGate(c,uv,damage.z);
     }
+#ifdef LIVE_CAMERA
+    // History contains the graded preview. Exclude animated effects and
+    // exposure/focus guides from temporal smoothing.
+    if(night>.5 && denoise>0. && damage.x+damage.y+damage.w+glow.w+guide.x+guide.y==0.)
+        c=mix(c,steadyNight(c),options.x);
+#endif
     if(guide.y>.5 && max(inputColor.r,max(inputColor.g,inputColor.b))>.97 &&
         fract((gl_FragCoord.x+gl_FragCoord.y)/14.)<.48) c*=.74;
     if(guide.x>.5) c*=1.-.27*smoothstep(.073,.135,edge)*(1.-smoothstep(.73,.96,lum));
@@ -175,5 +235,6 @@ void main() {
     // The preview's intermediate texture can carry clean luminance in alpha.
     // Grain, overlays and horizontal tape jitter must never drive the pan estimate.
     if(motionInput>.5) color.a=dot(vhs>0. ? src(uv) : inputColor,weights);
+#endif
 #endif
 }

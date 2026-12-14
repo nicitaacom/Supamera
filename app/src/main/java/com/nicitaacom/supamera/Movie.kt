@@ -167,6 +167,15 @@ class Movie(private val ctx: Context) {
             var b = Frame(w, h)
             val motion by lazy(LazyThreadSafetyMode.NONE) { Motion(ctx, w, h) }
             val film = Film(ctx)
+            // Clean each decoded exposure once, before estimating motion. At
+            // 90 fps this avoids filtering three versions of each 30 fps frame.
+            val look = job.grade.look
+            val nightInput =
+                if (look.night && job.grade.denoise > 0 && look.intensity > 0)
+                    Film(ctx, live = true, denoiseOnly = true)
+                else null
+            val outputGrade =
+                if (nightInput == null) job.grade else job.grade.copy(denoise = 0, sharpen = 0f)
             val timestamp = job.timestamp?.let { MovieStamp(it, ow, oh, rotation) }
             val outInfo = MediaCodec.BufferInfo()
             val inInfo = MediaCodec.BufferInfo()
@@ -247,7 +256,7 @@ class Movie(private val ctx: Context) {
                     id,
                     w,
                     h,
-                    job.grade,
+                    outputGrade,
                     us / 1e6f,
                     sx * crop,
                     sy * crop,
@@ -315,7 +324,22 @@ class Movie(private val ctx: Context) {
                     val ts = sourceTime - timeline.removedUs
                     duration = end - begin - timeline.removedUs
                     check(permits.tryAcquire(4, TimeUnit.SECONDS)) { "Video texture timed out" }
-                    stream.copy(b)
+                    if (nightInput == null) stream.copy(b)
+                    else {
+                        stream.acquire()
+                        b.target()
+                        val history = if (!cut && prev >= 0 && ts - prev in 1..80_000L) a.id else 0
+                        nightInput.drawPreview(
+                            stream,
+                            w,
+                            h,
+                            job.grade,
+                            0f,
+                            0,
+                            false,
+                            previous = history,
+                        )
+                    }
                     if (prev >= 0) {
                         val first = time() + begin
                         if (first < ts || job.stability > 0) {
