@@ -37,7 +37,6 @@ fun View.pad(x: Int, y: Int = x) =
 fun View.action(label: String = "", click: () -> Unit) {
     if (label.isNotBlank()) contentDescription = label
     isFocusable = true
-    foreground = RippleDrawable(ColorStateList.valueOf(0x39ffffff), null, context.round(WHITE, 12))
     setOnClickListener { click() }
 }
 
@@ -181,8 +180,7 @@ private fun ToggleButton.requireDoubleTap() {
                 override fun onDoubleTap(e: MotionEvent) = performClick()
             },
         )
-    setOnTouchListener { view, event ->
-        view.isPressed = event.actionMasked == MotionEvent.ACTION_DOWN
+    setOnTouchListener { _, event ->
         gesture.onTouchEvent(event)
         true
     }
@@ -490,6 +488,7 @@ class Sheet(
     fun toggle(text: String, on: Boolean, change: (Boolean) -> Unit) {
         val v =
             Switch(host).apply {
+                if (background is RippleDrawable) background = null
                 isChecked = on
                 thumbTintList =
                     ColorStateList(
@@ -573,6 +572,7 @@ class Sheet(
         body.add(r, MATCH, 22, gap = 7)
         val bar =
             SeekBar(host).apply {
+                if (background is RippleDrawable) background = null
                 this.min = min
                 this.max = max
                 progress = value

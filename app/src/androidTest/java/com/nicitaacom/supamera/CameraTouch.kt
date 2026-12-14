@@ -1,6 +1,7 @@
 package com.nicitaacom.supamera
 
 import android.app.Instrumentation
+import android.graphics.PointF
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
@@ -16,7 +17,13 @@ fun Instrumentation.cameraUi(block: () -> Unit) {
 }
 
 // Use the full input path. Calling the target view directly hides overlap and hit-test bugs.
-fun Instrumentation.cameraTap(a: MainActivity, label: String? = null, twice: Boolean = false) {
+fun Instrumentation.cameraTap(
+    a: MainActivity,
+    label: String? = null,
+    twice: Boolean = false,
+    fractionX: Float = .5f,
+    fractionY: Float = .5f,
+): PointF {
     val bounds = Rect()
     cameraUi {
         check(a.hasWindowFocus()) { "Camera test window is not focused" }
@@ -37,6 +44,8 @@ fun Instrumentation.cameraTap(a: MainActivity, label: String? = null, twice: Boo
         view.getLocationOnScreen(offset)
         bounds.set(offset[0], offset[1], offset[0] + view.width, offset[1] + view.height)
     }
+    val point =
+        PointF(bounds.left + bounds.width() * fractionX, bounds.top + bounds.height() * fractionY)
     repeat(if (twice) 2 else 1) { tap ->
         if (tap != 0) Thread.sleep(90)
         val down = SystemClock.uptimeMillis()
@@ -47,8 +56,8 @@ fun Instrumentation.cameraTap(a: MainActivity, label: String? = null, twice: Boo
                     down,
                     SystemClock.uptimeMillis(),
                     action,
-                    bounds.exactCenterX() + tap * 4f,
-                    bounds.exactCenterY(),
+                    point.x + tap * 4f,
+                    point.y,
                     0,
                 )
             event.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -62,4 +71,5 @@ fun Instrumentation.cameraTap(a: MainActivity, label: String? = null, twice: Boo
     // View.post can defer the click until the following UI frame.
     Thread.sleep(60)
     waitForIdleSync()
+    return point
 }

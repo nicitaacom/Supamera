@@ -3,6 +3,9 @@ package com.nicitaacom.supamera
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.*
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.test.InstrumentationTestCase
 import android.view.MotionEvent
 import android.view.View
@@ -84,6 +87,52 @@ class LayoutTest : InstrumentationTestCase() {
         val matches = arrayListOf<View>()
         findViewsWithText(matches, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
         return matches.single()
+    }
+
+    private fun assertNoRipple(drawable: Drawable?) {
+        assertFalse(drawable is RippleDrawable)
+        if (drawable is LayerDrawable) {
+            repeat(drawable.numberOfLayers) { assertNoRipple(drawable.getDrawable(it)) }
+        }
+    }
+
+    fun testFocusMarkerPosition() {
+        val ctx = instrumentation.targetContext
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        try {
+            ui {
+                // Allow normal hit testing on the synthetic finder without opening a camera.
+                a.finder.surfaceTextureListener = null
+                a.finder.visibility = View.VISIBLE
+                a.mode(true)
+            }
+            for (orientation in
+                listOf(
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                )) {
+                ui { a.requestedOrientation = orientation }
+                Thread.sleep(650)
+                instrumentation.waitForIdleSync()
+                for (mode in listOf("PHOTO", "VIDEO")) {
+                    instrumentation.cameraTap(a, mode)
+                    ui { assertEquals(mode == "VIDEO", a.video) }
+                    val touch = instrumentation.cameraTap(a, fractionX = .37f, fractionY = .39f)
+                    Thread.sleep(android.view.ViewConfiguration.getDoubleTapTimeout() + 80L)
+                    ui {
+                        val origin = IntArray(2)
+                        a.overlay.getLocationOnScreen(origin)
+                        assertEquals(touch.x, origin[0] + a.overlay.focusX, 1f)
+                        assertEquals(touch.y, origin[1] + a.overlay.focusY, 1f)
+                    }
+                }
+            }
+        } finally {
+            ui { a.finish() }
+        }
     }
 
     fun testScrollLooks() {
@@ -214,6 +263,10 @@ class LayoutTest : InstrumentationTestCase() {
                     (0 until hud.childCount)
                         .map { hud.getChildAt(it) }
                         .first { it.contentDescription == label } as ViewGroup
+                assertNoRipple(button.foreground)
+                if (a.camera.lenses.any { it.front != a.lens.front }) {
+                    assertNoRipple(hud.findViewWithTextTag("Frontal").foreground)
+                }
                 assertEquals(a.dp(12), hud.width - button.right)
                 assertEquals(a.dp(12), hud.height - button.bottom)
                 assertEquals(a.dp(104), button.width)
