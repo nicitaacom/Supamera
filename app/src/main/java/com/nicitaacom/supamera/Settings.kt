@@ -118,6 +118,7 @@ class Settings(context: Context) {
         }
 
     var startup by Setting("Video")
+    var autoUpdate by Setting(true)
     var last by Setting("Video")
     var accent by Setting(COLORS.first())
     var minimal by Setting(false)

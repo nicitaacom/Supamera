@@ -30,4 +30,8 @@ android {
     useLibrary 'android.test.runner'
     useLibrary 'android.test.base'
 }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // Android supplies org.json on the phone. Run the same release parser in JVM tests.
+    testImplementation 'org.json:json:20250517'
+}

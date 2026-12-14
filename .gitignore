@@ -10,5 +10,5 @@ local.properties
 .env.local.*
 
 .signing/
-release/
+/release/
 .kotlin/

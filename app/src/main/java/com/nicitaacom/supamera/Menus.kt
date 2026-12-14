@@ -327,6 +327,11 @@ fun MainActivity.settingsMenu() {
     d.note(
         "Peaking appears only in Focus. Stripes appear only in Exposure, ISO or Shutter. Guides stay out of saved files."
     )
+    if (packageName == SUPAMERA_PACKAGE) {
+        d.section("Updates")
+        d.toggle("Auto-update over Wi-Fi", p.autoUpdate) { p.autoUpdate = it }
+        d.note("Check GitHub once a day when Supamera opens. Android may ask you to confirm.")
+    }
     d.open()
 }
 

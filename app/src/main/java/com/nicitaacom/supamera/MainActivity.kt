@@ -75,6 +75,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var preview: Preview? = null
     private var cameraSurface: SurfaceTexture? = null
     private var active = false
+    private var interacted = false
+    private var checkOnFocus = false
     private var watchingHorizon = false
     private var triedRecovery = false
     private var permissionAsked = false
@@ -291,6 +293,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         super.onResume()
         if (!::lens.isInitialized) return
         active = true
+        interacted = false
         // Ask only for a faster same-resolution display mode while the camera is visible.
         display?.let { screen ->
             val fastest = screen.fastestMode()
@@ -322,7 +325,42 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
         refreshThumb()
         if (root.width > 0) layoutHud()
+        // Settings can return before the camera window receives focus again.
+        checkOnFocus = packageName == SUPAMERA_PACKAGE && prefs.autoUpdate
+        if (hasWindowFocus()) checkForUpdate()
     }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) checkForUpdate()
+    }
+
+    private fun checkForUpdate() {
+        if (!active || !checkOnFocus) return
+        checkOnFocus = false
+        AppUpdates.check(this)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        interacted = true
+    }
+
+    // Replacing the APK stops the process. Once the user starts using the camera,
+    // keep the verified download for another opening instead of interrupting them.
+    internal fun canInstallUpdate() =
+        active &&
+            !isFinishing &&
+            !isDestroyed &&
+            hasWindowFocus() &&
+            !interacted &&
+            prefs.autoUpdate &&
+            !recording &&
+            !pending &&
+            countdown == 0 &&
+            viewer == null &&
+            panelNow?.isShowing != true &&
+            !RenderService.busy
 
     override fun onRequestPermissionsResult(
         code: Int,
@@ -373,6 +411,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     override fun onDestroy() {
+        if (packageName == SUPAMERA_PACKAGE) AppUpdates.detach(this)
         viewer?.dismiss()
         super.onDestroy()
         preview?.let { p ->
