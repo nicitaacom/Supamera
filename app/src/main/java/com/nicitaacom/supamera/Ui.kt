@@ -1,0 +1,487 @@
+package com.nicitaacom.supamera
+
+import android.app.*
+import android.content.*
+import android.content.res.ColorStateList
+import android.graphics.*
+import android.graphics.drawable.*
+import android.text.InputType
+import android.view.*
+import android.widget.*
+import kotlin.math.*
+
+const val INK = 0xff0b0b0e.toInt()
+const val PANEL = 0xff18191d.toInt()
+const val RAISED = 0xff28292e.toInt()
+const val DIM = 0xffa5a6ae.toInt()
+const val WHITE = 0xfff8f8fa.toInt()
+const val RED = 0xffff3e3a.toInt()
+const val SHADE = 0x9b101114.toInt()
+const val MATCH = -1
+const val WRAP = -2
+
+fun Context.dp(n: Int) = if (n < 0) n else (resources.displayMetrics.density * n).roundToInt()
+
+fun String.color() = Color.parseColor("#$this")
+
+fun Context.round(tone: Int = RAISED, r: Int = 14, stroke: Int = 0) =
+    GradientDrawable().apply {
+        cornerRadius = dp(r).toFloat()
+        setColor(tone)
+        if (stroke != 0) setStroke(dp(1), stroke)
+    }
+
+fun View.pad(x: Int, y: Int = x) =
+    setPadding(context.dp(x), context.dp(y), context.dp(x), context.dp(y))
+
+fun View.action(label: String = "", click: () -> Unit) {
+    if (label.isNotBlank()) contentDescription = label
+    isFocusable = true
+    foreground = RippleDrawable(ColorStateList.valueOf(0x39ffffff), null, context.round(WHITE, 12))
+    setOnClickListener { click() }
+}
+
+fun Context.label(s: String, sp: Float = 14f, tone: Int = WHITE, strong: Boolean = false) =
+    TextView(this).apply {
+        text = s
+        textSize = sp
+        setTextColor(tone)
+        gravity = Gravity.CENTER_VERTICAL
+        if (strong) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        includeFontPadding = false
+    }
+
+fun Context.row(vertical: Boolean = false) =
+    LinearLayout(this).apply {
+        orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+    }
+
+fun LinearLayout.add(v: View, w: Int = WRAP, h: Int = WRAP, weight: Float = 0f, gap: Int = 0) {
+    addView(
+        v,
+        LinearLayout.LayoutParams(context.dp(w), context.dp(h), weight).apply {
+            if (orientation == LinearLayout.VERTICAL) topMargin = context.dp(gap)
+            else leftMargin = context.dp(gap)
+        },
+    )
+}
+
+fun LinearLayout.space() = add(View(context), 0, 0, 1f)
+
+fun FrameLayout.place(
+    view: View,
+    w: Int,
+    h: Int,
+    gravity: Int = Gravity.CENTER,
+    x: Int = 0,
+    y: Int = 0,
+) {
+    addView(
+        view,
+        FrameLayout.LayoutParams(context.dp(w), context.dp(h), gravity).apply {
+            if (gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.RIGHT)
+                rightMargin = context.dp(x)
+            else leftMargin = context.dp(x)
+            if (gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM)
+                bottomMargin = context.dp(y)
+            else topMargin = context.dp(y)
+        },
+    )
+}
+
+fun Context.chip(
+    s: String,
+    tone: Int = WHITE,
+    bg: Int = SHADE,
+    size: Float = 13f,
+    click: () -> Unit,
+) =
+    label(s, size, tone, true).apply {
+        gravity = Gravity.CENTER
+        pad(12, 5)
+        background = round(bg, 40)
+        action(s, click)
+    }
+
+fun Context.glyph(name: String, desc: String, tone: Int = WHITE, click: () -> Unit) =
+    Glyph(this, name, tone).apply { action(desc, click) }
+
+class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
+    private val q = Path()
+    private val p =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+    override fun onDraw(c: Canvas) {
+        val s = min(min(width, height) * .58f, context.dp(26).toFloat()) / 24f
+        c.translate(width * .5f - 12 * s, height * .5f - 12 * s)
+        c.scale(s, s)
+        p.style = Paint.Style.STROKE
+        p.color = tone
+        p.strokeWidth = 1.65f
+        fun line(x: Number, y: Number, u: Number, v: Number) =
+            c.drawLine(x.toFloat(), y.toFloat(), u.toFloat(), v.toFloat(), p)
+        fun circle(x: Int, y: Int, r: Float) = c.drawCircle(x.toFloat(), y.toFloat(), r, p)
+        fun path(vararg a: Number) {
+            q.rewind()
+            q.moveTo(a[0].toFloat(), a[1].toFloat())
+            for (i in 2 until a.size step 2) q.lineTo(a[i].toFloat(), a[i + 1].toFloat())
+            c.drawPath(q, p)
+        }
+        when (name) {
+            "settings" -> {
+                q.rewind()
+                for (i in 0..32) {
+                    val d = if ((i % 4) in 1..2) 10f else 8.15f
+                    val a = i * Math.PI / 16
+                    val x = 12 + (cos(a) * d).toFloat()
+                    val y = 12 + (sin(a) * d).toFloat()
+                    if (i == 0) q.moveTo(x, y) else q.lineTo(x, y)
+                }
+                q.close()
+                c.drawPath(q, p)
+                circle(12, 12, 3.3f)
+            }
+            "flip" -> {
+                c.drawArc(3f, 3.5f, 21f, 20.5f, 202f, 120f, false, p)
+                c.drawArc(3f, 3.5f, 21f, 20.5f, 22f, 120f, false, p)
+                path(20, 2, 20, 7.5, 14.5, 7.5)
+                path(4, 22, 4, 16.5, 9.5, 16.5)
+                circle(12, 12, 3.1f)
+            }
+            "gallery" -> {
+                c.drawRoundRect(2.5f, 3f, 21.5f, 21f, 4f, 4f, p)
+                circle(8, 8, 1.8f)
+                path(3, 17, 8, 13, 12, 16, 17, 10, 21, 14)
+            }
+            "tune" ->
+                for (i in 0..2) {
+                    val y = 5 + i * 7
+                    val x = if (i == 1) 15 else 9
+                    line(3, y, x - 3, y)
+                    line(x + 3, y, 21, y)
+                    circle(x, y, 2.4f)
+                }
+            "spark" -> {
+                path(
+                    10,
+                    4,
+                    12.4,
+                    11,
+                    19,
+                    13.5,
+                    12.4,
+                    16,
+                    10,
+                    22,
+                    7.5,
+                    16,
+                    1.5,
+                    13.5,
+                    7.5,
+                    11,
+                    10,
+                    4,
+                )
+                path(19, 1, 20, 4, 23, 5, 20, 6, 19, 9, 18, 6, 15, 5, 18, 4, 19, 1)
+            }
+            "timer" -> {
+                circle(12, 14, 8f)
+                line(9, 2, 15, 2)
+                line(12, 6, 12, 2)
+                line(12, 14, 15, 10)
+                line(19, 7, 21, 5)
+            }
+            "flash",
+            "off" -> {
+                if (name == "flash") {
+                    p.style = Paint.Style.FILL
+                    path(14, 1, 5, 14, 11, 14, 10, 23, 20, 9, 13, 9, 14, 1)
+                } else {
+                    path(9, 8, 14, 1, 13, 9, 19, 9, 16, 13)
+                    path(13, 18, 10, 23, 11, 14, 5, 14, 6, 12)
+                    line(3, 3, 21, 21)
+                }
+            }
+            "lock",
+            "unlock" -> {
+                c.drawRoundRect(5f, 10f, 19f, 21f, 3f, 3f, p)
+                c.drawArc(8f, 2f, 16f, 10f, 180f, 180f, false, p)
+                line(8, 6, 8, 10)
+                if (name == "lock") line(16, 6, 16, 10)
+                line(12, 15, 12, 17)
+            }
+            "close" -> {
+                line(5, 5, 19, 19)
+                line(5, 19, 19, 5)
+            }
+            "pause" -> {
+                p.strokeWidth = 4f
+                line(8, 5, 8, 19)
+                line(16, 5, 16, 19)
+            }
+            "play" -> {
+                p.style = Paint.Style.FILL
+                path(6, 3, 21, 12, 6, 21, 6, 3)
+            }
+            "add" -> {
+                line(4, 12, 20, 12)
+                line(12, 4, 12, 20)
+            }
+            "snow" -> {
+                repeat(3) {
+                    line(12, 2, 12, 22)
+                    path(9, 4, 12, 7, 15, 4)
+                    path(9, 20, 12, 17, 15, 20)
+                    c.rotate(60f, 12f, 12f)
+                }
+            }
+            "pumpkin" -> {
+                c.drawOval(2f, 7f, 22f, 21f, p)
+                c.drawOval(7f, 7f, 17f, 21f, p)
+                path(12, 7, 12, 4, 16, 2)
+            }
+        }
+    }
+}
+
+fun Context.recordButton(recording: Boolean, click: () -> Unit): View {
+    val button = row()
+    button.background =
+        if (recording) round(0xffcc2929.toInt(), 11, 0xffff7169.toInt())
+        else round(0xee17181c.toInt(), 11, 0xe6ffffff.toInt())
+    val indicator =
+        View(this).apply { background = if (recording) round(WHITE, 2) else round(RED, 7) }
+    button.add(indicator, 12, 12)
+    button.add(
+        label(if (recording) "STOP" else "REC", 16f, WHITE, true).apply {
+            letterSpacing = .075f
+            isSingleLine = true
+            gravity = Gravity.CENTER
+        },
+        gap = 9,
+    )
+    button.action(if (recording) "Stop recording" else "Record", click)
+    return button
+}
+
+class PhotoShutter(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val r = min(width, height) * .47f
+        c.translate(width * .5f, height * .5f)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = r * .067f
+        p.color = WHITE
+        c.drawCircle(0f, 0f, r, p)
+        p.style = Paint.Style.FILL
+        c.drawCircle(0f, 0f, r * .84f, p)
+    }
+}
+
+class Sheet(
+    val host: Activity,
+    val title: String,
+    val color: Int,
+    val fraction: Float = .89f,
+    val shade: Float = .32f,
+) : Dialog(host, android.R.style.Theme_Material_Dialog_NoActionBar) {
+    val body =
+        host.row(true).apply {
+            gravity = Gravity.TOP
+            pad(18, 10)
+        }
+    private val scroll = ScrollView(host)
+    private val titleView = host.label(title, 21f, WHITE, true)
+
+    init {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val frame = host.row(true)
+        frame.background = host.round(PANEL, 24, 0x23ffffff)
+        val grip = View(host).apply { background = host.round(0x55ffffff, 4) }
+        frame.add(grip, 34, 4, gap = 10)
+        val bar = host.row().apply { pad(16, 0) }
+        bar.add(titleView, 0, 52, 1f)
+        bar.add(host.glyph("close", "Close") { dismiss() }, 42, 42)
+        frame.add(bar, MATCH, 54)
+        scroll.addView(body)
+        scroll.isVerticalScrollBarEnabled = false
+        frame.add(scroll, MATCH, WRAP)
+        setContentView(frame)
+        setCanceledOnTouchOutside(true)
+        window!!.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(shade)
+            setGravity(Gravity.BOTTOM)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            attributes = attributes.apply { windowAnimations = android.R.style.Animation_Dialog }
+        }
+    }
+
+    fun open(): Sheet {
+        if (!host.isFinishing && !host.isDestroyed) {
+            show()
+            val bounds = host.windowManager.currentWindowMetrics.bounds
+            val wide = bounds.width() > bounds.height()
+            val max = (bounds.height() * if (wide) max(.83f, fraction) else fraction).toInt()
+            window!!.setLayout(min(host.dp(494), bounds.width()), WRAP)
+            scroll.viewTreeObserver.addOnGlobalLayoutListener {
+                val wanted = min(body.measuredHeight, max - host.dp(72))
+                if (wanted > 0 && scroll.layoutParams.height != wanted)
+                    scroll.layoutParams = scroll.layoutParams.apply { height = wanted }
+            }
+        }
+        return this
+    }
+
+    fun section(text: String) {
+        body.add(
+            host.label(text.uppercase(), 11f, color, true).apply { letterSpacing = .11f },
+            MATCH,
+            28,
+            gap = 10,
+        )
+    }
+
+    fun note(text: String): TextView {
+        val tv =
+            host.label(text, 13f, DIM).apply {
+                setLineSpacing(0f, 1.14f)
+                pad(1, 6)
+            }
+        body.add(tv, MATCH, WRAP)
+        return tv
+    }
+
+    fun button(text: String, highlight: Boolean = false, click: () -> Unit) {
+        val bg = if (highlight) color else RAISED
+        val v = host.chip(text, if (highlight) contrast(bg) else WHITE, bg, 14f, click)
+        v.background = host.round(bg, 14)
+        body.add(v, MATCH, 46, gap = 8)
+    }
+
+    fun line(text: String, value: String = "", click: (TextView) -> Unit): TextView {
+        val r = host.row().apply { pad(2, 2) }
+        val v =
+            host.label(value, 14f, color, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                maxWidth = host.dp(160)
+            }
+        r.add(host.label(text, 15f), 0, WRAP, 1f)
+        r.add(v)
+        r.add(host.label("  ›", 21f, DIM))
+        r.action { click(v) }
+        body.add(r, MATCH, 50)
+        return v
+    }
+
+    fun toggle(text: String, on: Boolean, change: (Boolean) -> Unit) {
+        val v =
+            Switch(host).apply {
+                isChecked = on
+                thumbTintList =
+                    ColorStateList(
+                        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                        intArrayOf(color, DIM),
+                    )
+                trackTintList =
+                    ColorStateList(
+                        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                        intArrayOf(color and 0x66ffffff, 0x44ffffff),
+                    )
+                setOnCheckedChangeListener { _, checked -> change(checked) }
+                contentDescription = text
+            }
+        val r = host.row()
+        r.add(host.label(text, 15f), 0, WRAP, 1f)
+        r.add(v, WRAP, 48)
+        r.action { v.toggle() }
+        body.add(r, MATCH, 48)
+    }
+
+    fun pick(text: String, selected: String, choices: List<String>, change: (String) -> Unit) =
+        line(text, selected) { value ->
+            choose(text, value.text.toString(), choices) {
+                value.text = it
+                change(it)
+            }
+        }
+
+    fun choose(text: String, selected: String, choices: List<String>, change: (String) -> Unit) {
+        val d = Sheet(host, text, color)
+        choices.forEach { name ->
+            d.line(name, if (name == selected) "✓" else "") {
+                d.dismiss()
+                change(name)
+            }
+        }
+        d.open()
+    }
+
+    fun slider(
+        text: String,
+        value: Int,
+        min: Int,
+        max: Int,
+        format: (Int) -> String = { it.toString() },
+        change: (Int) -> Unit,
+    ) {
+        val r = host.row()
+        val v = host.label(format(value), 14f, color, true)
+        r.add(host.label(text, 14f), 0, WRAP, 1f)
+        r.add(v)
+        body.add(r, MATCH, 22, gap = 7)
+        val bar =
+            SeekBar(host).apply {
+                this.min = min
+                this.max = max
+                progress = value
+                thumbTintList = ColorStateList.valueOf(color)
+                progressTintList = ColorStateList.valueOf(color)
+                contentDescription = text
+                setOnSeekBarChangeListener(
+                    object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(b: SeekBar?, n: Int, user: Boolean) {
+                            if (user) {
+                                v.text = format(n)
+                                change(n)
+                            }
+                        }
+
+                        override fun onStartTrackingTouch(b: SeekBar?) {}
+
+                        override fun onStopTrackingTouch(b: SeekBar?) {}
+                    }
+                )
+            }
+        body.add(bar, MATCH, 38)
+    }
+
+    fun input(value: String, hint: String, secret: Boolean = false): EditText {
+        val field =
+            EditText(host).apply {
+                textSize = 15f
+                if (secret) {
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                    isSaveEnabled = false
+                }
+                setSingleLine(true)
+                setText(value)
+                this.hint = hint
+                setHintTextColor(DIM)
+                setTextColor(WHITE)
+                background = host.round(RAISED, 12)
+                pad(12, 8)
+            }
+        body.add(field, MATCH, 48, gap = 6)
+        return field
+    }
+}
+
+fun contrast(color: Int) = if (Color.luminance(color) > .35f) INK else WHITE

@@ -1,0 +1,1190 @@
+@file:Suppress("DEPRECATION")
+
+package com.nicitaacom.supamera
+
+import android.Manifest.permission.*
+import android.app.*
+import android.content.*
+import android.content.pm.*
+import android.content.res.Configuration
+import android.graphics.*
+import android.graphics.drawable.*
+import android.hardware.*
+import android.net.Uri
+import android.os.*
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+import android.view.*
+import android.widget.*
+import java.io.File
+import java.nio.ByteBuffer
+import java.time.LocalDateTime
+import java.util.concurrent.Executors
+import kotlin.math.*
+
+open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener {
+    lateinit var prefs: Settings
+    lateinit var camera: CameraEngine
+    lateinit var lens: Lens
+    var controls = Controls()
+    val io = Executors.newSingleThreadExecutor()
+
+    // Finishing a photo must not wait for gallery thumbnails or network requests,
+    // or be rejected by an Activity whose worker was already shut down.
+    private companion object {
+        val photoSaver = Executors.newSingleThreadExecutor()
+    }
+
+    private var captureId = 0L
+    val main = Handler(Looper.getMainLooper())
+    val accent
+        get() = prefs.accent.color()
+
+    val video
+        get() = controls.video
+
+    val manual
+        get() = controls.iso != 0 || controls.shutter != 0
+
+    var noFast = false
+
+    fun route() = prefs.route(lens, noFast || manual || controls.focus >= 0)
+
+    val displayDegrees
+        get() = (display?.rotation ?: 0) * 90
+
+    private val rotation
+        get() = lens.rotation(displayDegrees)
+
+    private var lastRotationCheck = 0L
+
+    lateinit var finder: TextureView
+    lateinit var overlay: FinderOverlay
+    private lateinit var root: FrameLayout
+    private lateinit var hud: FrameLayout
+    private var thumb: ImageView? = null
+    private var bar: TextView? = null
+    private var isoText: TextView? = null
+    private var shutterText: TextView? = null
+    private var rail: ZoomRail? = null
+    private var lock: Glyph? = null
+    private var preview: Preview? = null
+    private var cameraSurface: SurfaceTexture? = null
+    private var active = false
+    private var triedRecovery = false
+    private var permissionAsked = false
+    private var prepared = false
+    private var recording = false
+    private var paused = false
+    private var pending = false
+    private var stamp = 0L
+    private var pauseAt = 0L
+    private var recordDate = LocalDateTime.now()
+    private var burstLeft = 0
+    var timer = 0
+    var burst = false
+    private var countdown = 0
+    private var timerTick: Runnable? = null
+    private var outputBitsPerSecond = 0L
+    var liveIso = 0
+    var liveNs = 0L
+    private var lastMeter = 0L
+    private var wide = false
+    private var errorView: View? = null
+    private var savedGrade: Grade? = null
+    @Volatile private var refreshThumbnail: Uri? = null
+    private var panelNow: Dialog? = null
+    var picker: ((Uri) -> Unit)? = null
+    var runWhenActive: (() -> Unit)? = null
+
+    private fun cancelCountdown() {
+        timerTick?.let { main.removeCallbacks(it) }
+        timerTick = null
+        if (countdown > 0) bar?.visibility = View.GONE
+        countdown = 0
+    }
+
+    fun sheet(title: String, fraction: Float = .89f, dim: Float = .32f): Sheet =
+        Sheet(this, title, accent, fraction, dim).also {
+            cancelCountdown()
+            panelNow = it
+        }
+
+    fun toast(text: String) {
+        Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+    }
+
+    fun grade() = Grade(prefs.look, prefs.smart, prefs.lowLight)
+
+    fun updateGrade() {
+        preview?.grade = grade().copy(peaks = prefs.peaks, zebra = prefs.zebra)
+        preview?.histogram = prefs.histogram
+        overlay.grid = prefs.grid
+        overlay.horizon = prefs.horizon
+        overlay.histogram = prefs.histogram
+        overlay.accent = accent
+        overlay.invalidate()
+    }
+
+    fun setLook(l: Look) {
+        prefs.look = l
+        controls =
+            controls.copy(iso = if (lens.manual) l.iso else 0, ev = l.ev, shutter = 0, autoBias = 0)
+        camera.adjust(controls)
+        updateGrade()
+        layoutHud()
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.setDecorFitsSystemWindows(false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prefs = Settings(this)
+        val mode = if (prefs.startup == "Last used") prefs.last else prefs.startup
+        prefs.last = mode
+        camera = CameraEngine(this, prefs, this)
+        if (camera.lenses.isEmpty()) {
+            toast("Camera unavailable")
+            finish()
+            return
+        }
+        lens = camera.lenses.firstOrNull { !it.front } ?: camera.lenses.first()
+        controls =
+            Controls(
+                video = mode == "Video",
+                iso = if (lens.manual) prefs.look.iso else 0,
+                ev = prefs.look.ev,
+            )
+        root = FrameLayout(this).apply { setBackgroundColor(INK) }
+        finder = TextureView(this)
+        overlay = FinderOverlay(this)
+        hud = FrameLayout(this)
+        root.place(finder, MATCH, MATCH)
+        root.place(overlay, MATCH, MATCH)
+        root.place(hud, MATCH, MATCH)
+        val frame =
+            FrameLayout(this).apply {
+                setBackgroundColor(INK)
+                setOnApplyWindowInsetsListener { v, insets ->
+                    val bars =
+                        insets.getInsets(
+                            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                        )
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    insets
+                }
+            }
+        frame.place(root, MATCH, MATCH)
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) layoutHud()
+        }
+        bindTouch()
+        finder.surfaceTextureListener =
+            object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
+                    startPreview(s, w, h)
+                }
+
+                override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) {
+                    preview?.size = android.util.Size(w, h)
+                }
+
+                override fun onSurfaceTextureUpdated(s: SurfaceTexture) {
+                    // A 180° change need not resize the view or cause a configuration callback.
+                    // Read the settled display angle on the UI thread after a preview frame.
+                    val now = SystemClock.uptimeMillis()
+                    if (active && now - lastRotationCheck >= 100) {
+                        lastRotationCheck = now
+                        preview?.rotation = rotation
+                    }
+                }
+
+                override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
+                    val p = preview
+                    p?.active = false
+                    preview = null
+                    cameraSurface = null
+                    if (isDestroyed) {
+                        p?.close()
+                        s.release()
+                    } else
+                        camera.close {
+                            p?.close()
+                            s.release()
+                        }
+                    return false
+                }
+            }
+        setContentView(frame)
+    }
+
+    private fun startPreview(s: SurfaceTexture, w: Int, h: Int) {
+        lateinit var p: Preview
+        p =
+            Preview(
+                this@MainActivity,
+                Surface(s),
+                {
+                    cameraSurface = it
+                    openLens()
+                },
+                ::meter,
+                { why ->
+                    if (preview === p && !isDestroyed) {
+                        prepared = false
+                        cameraSurface = null
+                        camera.close()
+                        error("Preview unavailable. $why")
+                    }
+                },
+            )
+        preview = p
+        p.size = android.util.Size(w, h)
+        p.rotation = rotation
+        p.mirror = lens.front
+        updateGrade()
+        p.start()
+    }
+
+    private fun permitted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    override fun onResume() {
+        super.onResume()
+        if (!::lens.isInitialized) return
+        active = true
+        RenderService.notifyUi = { s, done ->
+            if (done) {
+                toast(s)
+                refreshThumb()
+                if (!recording && countdown == 0 && !pending) bar?.visibility = View.GONE
+            } else if (!recording && countdown == 0 && !pending) message(s)
+        }
+        val sensor = getSystemService(SensorManager::class.java)
+        sensor.registerListener(
+            this,
+            sensor.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
+            SensorManager.SENSOR_DELAY_UI,
+        )
+        if (!permitted(CAMERA) && !permissionAsked) {
+            permissionAsked = true
+            requestPermissions(arrayOf(CAMERA, RECORD_AUDIO), 17)
+        } else openLens()
+        runWhenActive?.invoke()
+        runWhenActive = null
+        if (!RenderService.busy && !triedRecovery) {
+            triedRecovery = true
+            if (RenderService.pending(this).isNotEmpty())
+                runCatching { RenderService.enqueue(this) }
+        }
+        refreshThumb()
+        if (root.width > 0) layoutHud()
+    }
+
+    override fun onRequestPermissionsResult(
+        code: Int,
+        permissions: Array<out String>,
+        results: IntArray,
+    ) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 17 && !permitted(CAMERA)) permissionNotice()
+        if (code == 18 && permitted(RECORD_AUDIO)) toast("Microphone ready")
+    }
+
+    private fun permissionNotice() {
+        errorView?.let { root.removeView(it) }
+        val v =
+            chip("Allow camera access", contrast(accent), accent, 15f) {
+                startActivity(
+                    Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            }
+        errorView = v
+        root.place(v, WRAP, 50)
+    }
+
+    override fun onPause() {
+        active = false
+        if (::camera.isInitialized) {
+            prepared = false
+            cancelCountdown()
+            main.removeCallbacks(clock)
+            main.removeCallbacks(resetFocus)
+            if (!controls.locked && controls.tapX >= 0) resetFocus.run()
+            burstLeft = 0
+            captureId++
+            if (recording || pending && video) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            }
+            recording = false
+            paused = false
+            pending = false
+            camera.close()
+            RenderService.notifyUi = null
+            getSystemService(SensorManager::class.java).unregisterListener(this)
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        preview?.let { p ->
+            preview = null
+            camera.close { p.close() }
+        }
+        camera.destroy()
+        io.shutdown()
+    }
+
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        root.post { layoutHud() }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    override fun onSensorChanged(e: SensorEvent) {
+        if (!prefs.horizon) return
+        val angle = Math.toDegrees(atan2(e.values[0], e.values[1]).toDouble()).toFloat()
+        overlay.tilt = (angle + 405) % 90 - 45
+        overlay.invalidate()
+    }
+
+    open fun openLens() {
+        if (!active || recording || pending) return
+        if (!permitted(CAMERA)) {
+            if (permissionAsked) permissionNotice()
+            return
+        }
+        errorView?.let { root.removeView(it) }
+        errorView = null
+        val current = preview
+        if (current != null && !current.active) {
+            val surface = finder.surfaceTexture ?: return
+            preview = null
+            current.close {
+                if (!isDestroyed && preview == null && finder.surfaceTexture === surface) {
+                    startPreview(surface, finder.width, finder.height)
+                }
+            }
+            return
+        }
+        val st = cameraSurface ?: return
+        preview?.rotation = rotation
+        preview?.mirror = lens.front
+        prepared = false
+        camera.open(lens, st, controls)
+    }
+
+    fun switchLens(l: Lens) {
+        if (recording || pending) return
+        cancelCountdown()
+        main.removeCallbacks(resetFocus)
+        overlay.focusX = -1f
+        lens = l
+        noFast = false
+        controls = Controls(video = video)
+        layoutHud()
+        openLens()
+    }
+
+    fun mode(v: Boolean) {
+        if (v == video || recording || pending) return
+        cancelCountdown()
+        main.removeCallbacks(resetFocus)
+        overlay.focusX = -1f
+        controls = controls.copy(video = v, flash = 0, locked = false, tapX = -1f, tapY = -1f)
+        prefs.last = if (v) "Video" else "Photo"
+        layoutHud()
+        openLens()
+    }
+
+    private fun bindTouch() {
+        val scale =
+            ScaleGestureDetector(
+                this,
+                object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScale(d: ScaleGestureDetector): Boolean {
+                        zoom(controls.zoom * d.scaleFactor)
+                        return true
+                    }
+                },
+            )
+        val tap =
+            GestureDetector(
+                this,
+                object : GestureDetector.SimpleOnGestureListener() {
+                    override fun onDown(e: MotionEvent) = true
+
+                    override fun onSingleTapUp(e: MotionEvent): Boolean {
+                        finder.performClick()
+                        val x = (e.x / finder.width).let { if (lens.front) 1f - it else it }
+                        val y = e.y / finder.height
+                        val point =
+                            when (rotation) {
+                                90 -> y to 1 - x
+                                180 -> 1 - x to 1 - y
+                                270 -> 1 - y to x
+                                else -> x to y
+                            }
+                        overlay.focusX = e.x
+                        overlay.focusY = e.y
+                        overlay.invalidate()
+                        controls =
+                            controls.copy(
+                                tapX = point.first,
+                                tapY = point.second,
+                                focus = -1f,
+                                locked = false,
+                            )
+                        camera.adjust(controls, true)
+                        updateLock()
+                        main.removeCallbacks(resetFocus)
+                        main.postDelayed(resetFocus, 3000)
+                        return true
+                    }
+
+                    override fun onLongPress(e: MotionEvent) {
+                        onSingleTapUp(e)
+                        toggleLock()
+                    }
+                },
+            )
+        finder.setOnTouchListener { _, e ->
+            scale.onTouchEvent(e)
+            tap.onTouchEvent(e)
+            true
+        }
+    }
+
+    private val resetFocus = Runnable {
+        if (!controls.locked) {
+            controls = controls.copy(tapX = -1f, tapY = -1f)
+            overlay.focusX = -1f
+            overlay.invalidate()
+        }
+    }
+
+    fun adjust(o: Controls) {
+        controls = o
+        camera.adjust(o)
+    }
+
+    private fun toggleLock() {
+        val locked = !controls.locked
+        adjust(
+            if (locked) controls.copy(locked = true)
+            else controls.copy(locked = false, tapX = -1f, tapY = -1f)
+        )
+        if (!locked) resetFocus.run()
+        updateLock()
+        toast(if (locked) "Focus and exposure locked" else "Auto focus and exposure")
+    }
+
+    private fun updateLock() {
+        lock?.apply {
+            name = if (controls.locked) "lock" else "unlock"
+            tone = if (controls.locked) accent else WHITE
+            invalidate()
+        }
+    }
+
+    private fun zoom(z: Float) {
+        val value = z.coerceIn(1f, lens.zoom)
+        adjust(controls.copy(zoom = value))
+        rail?.apply {
+            zoom = value
+            invalidate()
+        }
+    }
+
+    private fun meter(bins: IntArray, clipped: Int) {
+        if (overlay.histogram) {
+            overlay.bins = bins
+            overlay.invalidate()
+        }
+        val now = SystemClock.uptimeMillis()
+        if (!prepared || now - lastMeter < 800 || controls.locked || manual || !prefs.smart) return
+        lastMeter = now
+        val dark = bins.take(10).sum()
+        val white = bins.takeLast(7).sum()
+        val bias =
+            when {
+                clipped > 240 -> -7
+                clipped > 50 || white > 1200 -> -4
+                white > 340 && dark > 500 -> -2
+                dark > 2450 && white < 30 && prefs.lowLight -> 4
+                else -> 0
+            }
+        if (bias != controls.autoBias) {
+            val next = controls.autoBias + (bias - controls.autoBias).coerceIn(-2, 2)
+            adjust(controls.copy(autoBias = next))
+        }
+    }
+
+    override fun ready(lens: Lens) {
+        if (active && lens.id == this.lens.id) prepared = true
+    }
+
+    override fun warning(reason: String) {
+        if (active) toast(reason)
+    }
+
+    override fun disconnected(reason: String) {
+        prepared = false
+        error(reason)
+    }
+
+    override fun error(reason: String) {
+        if (recording) camera.stop()
+        if (reason.startsWith("High-speed")) noFast = true
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        main.removeCallbacks(clock)
+        pending = false
+        recording = false
+        burstLeft = 0
+        cancelCountdown()
+        if (active) {
+            layoutHud()
+            toast(reason)
+            if (!prepared && permitted(CAMERA)) {
+                message("Tap to retry camera")
+                bar?.action {
+                    openLens()
+                    bar?.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    override fun status(iso: Int, ns: Long) {
+        liveIso = iso
+        liveNs = ns
+        isoText?.text = "ISO  $iso"
+        shutterText?.text = "1/${(1e9/max(ns,1L)).roundToInt()}"
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // A second tap during recorder setup must not open a sheet over the STOP control.
+        if (pending && video && !recording && event.actionMasked == MotionEvent.ACTION_DOWN)
+            return true
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun capture() {
+        if (pending) return
+        if (recording) {
+            pending = true
+            camera.stop()
+            return
+        }
+        if (countdown > 0) {
+            cancelCountdown()
+            return
+        }
+        if (!prepared) {
+            openLens()
+            return
+        }
+        if (video && prefs.audio > 0 && !permitted(RECORD_AUDIO)) {
+            val d = sheet("Microphone")
+            d.note("Allow microphone access for audio, or record a silent video.")
+            d.button("Allow microphone", true) {
+                d.dismiss()
+                requestPermissions(arrayOf(RECORD_AUDIO), 18)
+            }
+            d.button("Record without audio") {
+                d.dismiss()
+                trigger(false)
+            }
+            d.open()
+            return
+        }
+        trigger(prefs.audio > 0)
+    }
+
+    private fun trigger(sound: Boolean) {
+        cancelCountdown()
+        countdown = timer
+        fun go() {
+            timerTick = null
+            if (!active) return
+            if (countdown > 0) {
+                message(countdown.toString())
+                val next = Runnable {
+                    countdown--
+                    go()
+                }
+                timerTick = next
+                main.postDelayed(next, 1000)
+                return
+            }
+            if (!prepared || pending || recording) {
+                bar?.visibility = View.GONE
+                return
+            }
+            if (filesDir.usableSpace < 90_000_000L) {
+                toast("Free some storage before capturing")
+                return
+            }
+            pending = true
+            captureId++
+            recordDate = LocalDateTime.now()
+            savedGrade = grade()
+            message(if (video) "Starting…" else "Capturing…")
+            if (video) {
+                val angle = rotation
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                camera.start(route(), angle, sound)
+            } else {
+                burstLeft = if (burst) 3 else 1
+                camera.take(rotation)
+            }
+        }
+        go()
+    }
+
+    override fun started(route: Route) {
+        pending = false
+        if (!active) {
+            camera.stop()
+            return
+        }
+        recording = true
+        paused = false
+        outputBitsPerSecond = route.bitrate.toLong() + prefs.audio * 1000L
+        stamp = SystemClock.elapsedRealtime()
+        layoutHud()
+        clock.run()
+    }
+
+    private val clock =
+        object : Runnable {
+            override fun run() {
+                if (!recording) return
+                val elapsed =
+                    ((if (paused) pauseAt else SystemClock.elapsedRealtime()) - stamp) / 1000
+                message(
+                    (if (paused) "Ⅱ   " else "●   ") +
+                        "%02d:%02d".format(elapsed / 60, elapsed % 60)
+                )
+                if (
+                    !pending &&
+                        filesDir.usableSpace < recordingReserve(elapsed, outputBitsPerSecond)
+                ) {
+                    toast("Recording stopped to leave room for the finished video")
+                    capture()
+                } else main.postDelayed(this, 450)
+            }
+        }
+
+    private fun pause() {
+        if (pending) return
+        pending = true
+        camera.pause(!paused) { ok ->
+            pending = false
+            if (ok) {
+                val now = SystemClock.elapsedRealtime()
+                paused = !paused
+                if (paused) pauseAt = now else stamp += now - pauseAt
+                layoutHud()
+            } else toast("Pause unavailable")
+        }
+    }
+
+    override fun movie(file: File, route: Route) {
+        pending = false
+        recording = false
+        main.removeCallbacks(clock)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        val grade = savedGrade ?: grade()
+        val out = route.plan.output
+        val job =
+            Export(
+                out,
+                route.codec,
+                route.bitrate,
+                grade.copy(sharpen = if (out.height > route.plan.input.height) .34f else 0f),
+                if (lens.stab && prefs.stability == 1) 0 else prefs.stability,
+                resumesUs = route.resumesUs,
+                inputFps = route.plan.input.fps,
+            )
+        val dest = prefs.destination(true, grade.look, out.fps, "${out.height}p", recordDate)
+        if (!isDestroyed && active) {
+            layoutHud()
+            message("Preparing video…")
+        }
+        try {
+            RenderService.enqueue(applicationContext, RenderTask(file, job, dest))
+        } catch (e: Exception) {
+            if (active) toast("Recording retained. Open Gallery to resume.")
+        }
+    }
+
+    override fun photo(jpeg: ByteArray, raw: File?) {
+        val g = savedGrade ?: grade()
+        val dest =
+            prefs.destination(
+                false,
+                g.look,
+                0,
+                "${lens.jpeg.width}x${lens.jpeg.height}",
+                recordDate,
+            )
+        val lib = Library(applicationContext)
+        val quality = prefs.quality
+        val id = captureId
+        photoSaver.execute {
+            val result = runCatching {
+                lib.savePhoto(ImageDecoder.createSource(ByteBuffer.wrap(jpeg)), g, dest, quality)
+            }
+            val rawSaved =
+                raw == null ||
+                    runCatching {
+                            lib.write(dest, "dng") { out ->
+                                raw.inputStream().use { it.copyTo(out) }
+                            }
+                            raw.delete()
+                        }
+                        .isSuccess
+            main.post {
+                if (captureId != id || isDestroyed) {
+                    if (active && result.isSuccess) refreshThumb()
+                    return@post
+                }
+                if (result.isSuccess && --burstLeft > 0 && active) {
+                    camera.take(rotation)
+                } else {
+                    pending = false
+                    if (active) {
+                        bar?.visibility = View.GONE
+                        refreshThumb()
+                        if (result.isFailure)
+                            toast("Could not save photo. Check available storage.")
+                        else if (!rawSaved) toast("JPEG saved. RAW export failed.")
+                        else {
+                            finder.alpha = .55f
+                            finder.animate().alpha(1f).setDuration(140).start()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun message(text: String) {
+        bar?.apply {
+            this.text = text
+            visibility = View.VISIBLE
+        }
+    }
+
+    open fun refreshThumb() {
+        if (io.isShutdown || !active) return
+        io.execute {
+            runCatching {
+                val uri = Library(this).items(1).firstOrNull()?.uri ?: return@execute
+                if (uri == refreshThumbnail) return@execute
+                val bmp = contentResolver.loadThumbnail(uri, android.util.Size(120, 120), null)
+                main.post {
+                    if (!active || thumb == null) return@post
+                    refreshThumbnail = uri
+                    thumb?.apply {
+                        setImageBitmap(bmp)
+                        tag = uri
+                        pad(0)
+                    }
+                }
+            }
+        }
+    }
+
+    fun pickFile(types: Array<String>, result: (Uri) -> Unit) {
+        picker = result
+        startActivityForResult(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, types)
+            },
+            39,
+        )
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 39) {
+            val callback = picker
+            picker = null
+            if (resultCode == RESULT_OK)
+                data?.data?.let { uri -> runWhenActive = { callback?.invoke(uri) } }
+        }
+    }
+
+    fun layoutHud() {
+        if (!::hud.isInitialized || root.width == 0 || isDestroyed) return
+        wide = root.width > root.height
+        val w = root.width
+        val h = root.height
+        val ratio = if (video) 16f / 9 else lens.jpeg.width.toFloat() / lens.jpeg.height
+        val aspect = if (rotation % 180 == 90) 1 / ratio else ratio
+        val aw = if (wide) w - dp(110) else w
+        val ah = if (wide) h else h - dp(82)
+        val fw = min(aw, (ah * aspect).roundToInt()).coerceAtLeast(1)
+        val fh = min(ah, (fw / aspect).roundToInt()).coerceAtLeast(1)
+        for (v in listOf(finder, overlay)) {
+            v.layoutParams =
+                FrameLayout.LayoutParams(fw, fh).apply {
+                    leftMargin = (aw - fw) / 2
+                    topMargin = (ah - fh) / 2
+                }
+        }
+        preview?.rotation = rotation
+        preview?.mirror = lens.front
+        updateGrade()
+        hud.removeAllViews()
+        rail = null
+        lock = null
+        isoText = null
+        shutterText = null
+        val top = Gravity.TOP or Gravity.LEFT
+        val right = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        val bottom = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        val simple = prefs.minimal
+        val pro = !simple && !recording
+        val films = pro && prefs.showFilms
+        val quick = pro && prefs.quick && prefs.manualTools
+        val base = if (wide) 126 else 114
+        val strip = if (films) 66 else 0
+        val toolbar = row()
+        val end = if (wide) base + strip else 0
+        val theme = season()
+        val tint =
+            when (theme) {
+                Season.HALLOWEEN -> 0xec351809.toInt()
+                Season.NEW_YEAR -> 0xee0c202a.toInt()
+                else -> 0xe30b0b0e.toInt()
+            }
+        val gradient =
+            View(this).apply {
+                background =
+                    GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(tint, 0x000b0b0e),
+                    )
+            }
+        hud.place(gradient, MATCH, 90, top)
+        val logo =
+            ImageView(this).apply {
+                setImageResource(R.drawable.mark)
+                action("Camera lenses") { if (!recording) lensMenu() }
+            }
+        if (!wide || recording) toolbar.add(logo, 52, 52)
+        if (theme != Season.STANDARD && (w > dp(342)))
+            toolbar.add(
+                Glyph(
+                    this,
+                    if (theme == Season.NEW_YEAR) "snow" else "pumpkin",
+                    if (theme == Season.NEW_YEAR) 0xffb5e3ff.toInt() else COLORS[2].color(),
+                ),
+                24,
+                30,
+            )
+        fun modeButtons(): LinearLayout {
+            val modes = row()
+            for (v in listOf(false, true)) {
+                val active = v == video
+                val text = if (v) "VIDEO" else "PHOTO"
+                modes.add(
+                    label(text, 11f, if (active) accent else DIM, true).apply {
+                        letterSpacing = .11f
+                        gravity = Gravity.CENTER
+                        action(text) { mode(v) }
+                        if (active) background = round(accent and 0x22ffffff, 20)
+                    },
+                    if (wide) 63 else 72,
+                    28,
+                )
+            }
+            return modes
+        }
+        if (wide && !recording) toolbar.add(modeButtons(), WRAP, 32, gap = 5)
+        toolbar.space()
+        if (!recording) {
+            if (lens.flash && prefs.showFlash)
+                toolbar.add(
+                    glyph(
+                        if (controls.flash == 0) "off" else "flash",
+                        "Flash",
+                        if (controls.flash != 0) accent else WHITE,
+                    ) {
+                        flashMenu()
+                    },
+                    40,
+                    44,
+                )
+            val format =
+                if (video) route().plan.output.let { "${it.height}p  ·  ${it.fps} fps  ˅" }
+                else "${(lens.jpeg.width*lens.jpeg.height/1e6).roundToInt()} MP  ·  JPG  ˅"
+            toolbar.add(
+                chip(format, WHITE, 0x70191a1e, 12f) { formatMenu() }
+                    .apply { background = round(0x70191a1e, 10, 0x5cffffff) },
+                WRAP,
+                32,
+                gap = 3,
+            )
+            toolbar.space()
+            if (!simple && prefs.showTimer && (if (wide) w > dp(620) else w > dp(336)))
+                toolbar.add(
+                    glyph(
+                        "timer",
+                        "Timer and burst",
+                        if (timer > 0 || !video && burst) accent else WHITE,
+                    ) {
+                        timerMenu()
+                    },
+                    40,
+                    44,
+                )
+            toolbar.add(glyph("settings", "Settings") { settingsMenu() }, 46, 46)
+        }
+        toolbar.pad(5, 0)
+        hud.place(toolbar, MATCH, 54, top)
+        (toolbar.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(end)
+        val shade =
+            View(this).apply {
+                background =
+                    GradientDrawable(
+                        if (wide) GradientDrawable.Orientation.RIGHT_LEFT
+                        else GradientDrawable.Orientation.BOTTOM_TOP,
+                        intArrayOf(INK, INK, 0xaf090a0d.toInt(), 0x00000000),
+                    )
+            }
+        hud.place(
+            shade,
+            if (wide) base + strip + 64 else MATCH,
+            if (wide) MATCH else base + strip + 72,
+            if (wide) right else bottom,
+        )
+        if (films) stockStrip(wide, base)
+        if (quick) quickRow(if (wide) 10 else base + strip + 3, end)
+        if (!simple && prefs.showZoom && lens.zoom > 1.01f) {
+            rail =
+                ZoomRail(this, lens.zoom, ::zoom).apply {
+                    zoom = controls.zoom
+                    accent = this@MainActivity.accent
+                    contentDescription = "Zoom"
+                }
+            hud.place(rail!!, 47, if (wide) 126 else 168, right, end + 2)
+            if (!wide) rail!!.translationY = -dp(72).toFloat()
+        }
+        if (!simple && prefs.lockTools) {
+            lock =
+                glyph("unlock", "Lock focus and exposure") { toggleLock() }
+                    .apply { background = round(SHADE, 24) }
+            updateLock()
+            hud.place(
+                lock!!,
+                40,
+                40,
+                Gravity.RIGHT or Gravity.BOTTOM,
+                if (wide && recording) 194 else end + 8,
+                if (wide && recording) 19
+                else if (wide) 54 else base + strip + (if (quick) 49 else 8),
+            )
+        }
+        if (pro) {
+            val name = chip("${prefs.look.name}  ˅", WHITE, SHADE, 14f) { lookMenu() }
+            name.maxWidth = dp(170)
+            name.maxLines = 1
+            hud.place(
+                name,
+                WRAP,
+                35,
+                Gravity.LEFT or Gravity.BOTTOM,
+                13,
+                if (wide) 55 else base + strip + (if (quick) 50 else 10),
+            )
+        }
+        bar =
+            label("", 14f, WHITE, true).apply {
+                background = round(if (recording) 0xd9ac191d.toInt() else 0xc018181b.toInt(), 30)
+                pad(14, 8)
+                gravity = Gravity.CENTER
+                visibility = View.GONE
+            }
+        hud.place(
+            bar!!,
+            WRAP,
+            WRAP,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            0,
+            if (recording) 11 else 60,
+        )
+        if (!recording && RenderService.busy)
+            message(RenderService.message.ifEmpty { "Rendering…" })
+        if (recording && paused) message("Ⅱ   Paused")
+        if (countdown > 0) message(countdown.toString())
+        // Anchor the entire hit target to the safe bottom-right corner. Changing the
+        // controls, film strip, or recording state must never move it under the thumb.
+        val corner = Gravity.BOTTOM or Gravity.RIGHT
+        val captureWidth = 104
+        val captureHeight = 54
+        val inset = 12
+        val captureView =
+            if (video) {
+                recordButton(recording) { capture() }
+            } else {
+                PhotoShutter(this).apply { action("Take photo") { capture() } }
+            }
+        hud.place(captureView, captureWidth, captureHeight, corner, inset, inset)
+
+        if (recording) {
+            val pauseView =
+                glyph(
+                        if (paused) "play" else "pause",
+                        if (paused) "Resume recording" else "Pause recording",
+                    ) {
+                        pause()
+                    }
+                    .apply { background = round(SHADE, 12, 0x55ffffff) }
+            hud.place(pauseView, 52, captureHeight, corner, captureWidth + inset + 10, inset)
+            return
+        }
+
+        val deck = row(wide)
+        deck.pad(if (wide) 0 else inset, if (wide) inset else 0)
+        val image = ImageView(this)
+        image.background = round(RAISED, 13, 0x49ffffff)
+        image.clipToOutline = true
+        image.scaleType = ImageView.ScaleType.CENTER_CROP
+        image.action("Gallery") { gallery() }
+        val old = thumb
+        if (old?.drawable != null && old.tag != null) {
+            image.setImageDrawable(old.drawable)
+            image.tag = old.tag
+        } else image.setImageDrawable(GalleryIcon())
+        thumb = image
+        deck.add(image, 44, 44)
+        deck.space()
+        if (pro && prefs.manualTools && (if (wide) h > dp(274) else w > dp(326))) {
+            deck.add(glyph("tune", "Film adjustments") { lookMenu() }, 44, 44)
+            deck.space()
+            deck.add(glyph("spark", "Scene profiles", accent) { director() }, 44, 44)
+            deck.space()
+        }
+        deck.add(
+            glyph("flip", "Switch camera") {
+                    camera.lenses.firstOrNull { it.front != lens.front }?.let(::switchLens)
+                }
+                .apply {
+                    background = round(RAISED, 30)
+                    setOnLongClickListener {
+                        lensMenu()
+                        true
+                    }
+                },
+            46,
+            46,
+        )
+        if (wide) {
+            hud.place(deck, captureWidth, MATCH, Gravity.RIGHT or Gravity.TOP, inset)
+            (deck.layoutParams as FrameLayout.LayoutParams).bottomMargin =
+                dp(captureHeight + inset + 4)
+        } else {
+            hud.place(deck, MATCH, captureHeight, Gravity.BOTTOM or Gravity.LEFT, 0, inset)
+            (deck.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(captureWidth + inset)
+            hud.place(modeButtons(), WRAP, 32, bottom, 0, captureHeight + inset + 9)
+        }
+    }
+
+    private fun stockStrip(vertical: Boolean, base: Int) {
+        val r = row(vertical).apply { pad(5, 4) }
+        var selected: View? = null
+        for (l in prefs.looks) {
+            val v =
+                StockTile(this, l, accent).apply {
+                    isSelected = l.name == prefs.look.name
+                    if (isSelected) selected = this
+                    action(l.name) { if (isSelected) lookMenu() else setLook(l) }
+                }
+            r.add(v, if (vertical) 60 else 66, 56, gap = 3)
+        }
+        if (vertical) {
+            val scroll =
+                ScrollView(this).apply {
+                    isVerticalScrollBarEnabled = false
+                    addView(r)
+                }
+            hud.place(scroll, 70, MATCH, Gravity.RIGHT, base)
+            scroll.post { scroll.scrollTo(0, (selected?.top ?: 0) - scroll.height / 2 + dp(28)) }
+        } else {
+            val scroll =
+                HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(r)
+                }
+            hud.place(scroll, MATCH, 66, Gravity.BOTTOM, 0, base)
+            scroll.post { scroll.scrollTo((selected?.left ?: 0) - scroll.width / 2 + dp(33), 0) }
+        }
+    }
+
+    private fun quickRow(offset: Int, end: Int) {
+        val r =
+            row().apply {
+                background = round(SHADE, 14)
+                pad(4, 0)
+            }
+        fun part(s: String, key: String, highlight: Boolean = false): TextView {
+            val v =
+                label(s, 11.5f, if (highlight) accent else WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    action(key) { manualMenu(key) }
+                }
+            r.add(v, 0, 36, if (key == "ISO") 1.2f else 1f)
+            return v
+        }
+        isoText = part("ISO  Auto", "ISO", controls.iso != 0)
+        shutterText = part("1/—", "Shutter", controls.shutter != 0)
+        part("EV  %.1f".format(controls.ev / 10f), "Exposure", controls.ev != 0)
+        part(if (controls.wb == 1) "AWB" else "WB", "White balance", controls.wb != 1)
+        part(
+            if (controls.focus >= 0) "MF" else if (lens.diopter > 0) "AF-C" else "Fixed",
+            "Focus",
+            controls.focus >= 0,
+        )
+        if (liveNs > 0) status(liveIso, liveNs)
+        hud.place(r, MATCH, 36, Gravity.BOTTOM or Gravity.LEFT, 12, offset)
+        (r.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(12 + end)
+    }
+}
+
+private class GalleryIcon : Drawable() {
+    override fun draw(c: Canvas) {
+        val p =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+                color = WHITE
+            }
+        c.save()
+        c.scale(bounds.width() / 44f, bounds.height() / 44f)
+        c.drawRoundRect(11f, 12f, 33f, 32f, 4f, 4f, p)
+        c.drawCircle(17f, 18f, 2f, p)
+        c.drawPath(
+            Path().apply {
+                moveTo(12f, 28f)
+                lineTo(18f, 23f)
+                lineTo(22f, 26f)
+                lineTo(27f, 20f)
+                lineTo(32f, 25f)
+            },
+            p,
+        )
+        c.restore()
+    }
+
+    override fun setAlpha(alpha: Int) {}
+
+    override fun setColorFilter(filter: ColorFilter?) {}
+
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

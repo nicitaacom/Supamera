@@ -1,0 +1,118 @@
+package com.nicitaacom.supamera
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import org.junit.Assert.*
+import org.junit.Test
+
+class CoreTest {
+    @Test
+    fun producerRotationAndCrop() {
+        // Values observed on the SHARK 9, then equivalent mirrored and cropped transforms.
+        for (m in
+            listOf(
+                floatArrayOf(0f, -1f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+                floatArrayOf(-1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+                floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f),
+            )) {
+            normalizeCameraCrop(m)
+            assertArrayEquals(
+                floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f),
+                m,
+                .00001f,
+            )
+        }
+        val m = floatArrayOf(0f, -.8f, 0f, 0f, -.6f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, .7f, .85f, 0f, 1f)
+        normalizeCameraCrop(m)
+        assertEquals(.6f, m[0], .00001f)
+        assertEquals(-.8f, m[5], .00001f)
+        assertEquals(.1f, m[12], .00001f)
+        assertEquals(.85f, m[13], .00001f)
+    }
+
+    @Test
+    fun seasonEdges() {
+        listOf(
+                "2026-10-31" to Season.STANDARD,
+                "2026-11-01" to Season.HALLOWEEN,
+                "2026-11-30" to Season.HALLOWEEN,
+                "2026-12-01" to Season.NEW_YEAR,
+                "2027-01-14" to Season.NEW_YEAR,
+                "2027-01-15" to Season.STANDARD,
+            )
+            .forEach { (d, expected) -> assertEquals(expected, season(LocalDate.parse(d))) }
+    }
+
+    private val t = LocalDateTime.of(2026, 1, 7, 9, 55, 2)
+
+    @Test
+    fun template() {
+        assertEquals("07.01.2026", baseName("DD.MM.YYYY", t, "Food", 60, "1080p"))
+        assertEquals("2026-01-07_09-55-02", baseName("", t, "Food", 60, "1080p"))
+        assertEquals(
+            "YYYY-60-1080p",
+            baseName("{preset}-{fps}-{resolution}", t, "YYYY", 60, "1080p"),
+        )
+        assertEquals("Food (1).mp4", numbered("Food", "mp4", 1, "({n})", false))
+        assertEquals("#34 Food.jpg", numbered("Food", "jpg", 34, "#{n}", true))
+        assertEquals("Food.jpg", numbered("Food", "jpg", 0, "#{n}", true))
+        assertFalse(safePart("../../folder").contains("/"))
+        val unicode = baseName("空".repeat(71) + "🌆", t, "Life", 60, "1080p")
+        assertTrue(unicode.toByteArray().size <= 136)
+        assertFalse(unicode.last().isHighSurrogate())
+    }
+
+    @Test
+    fun encoders() {
+        val native = listOf(Format(1080, 30), Format(720, 120, true))
+        val out = listOf(Format(1080, 60), Format(720, 120))
+        val target = Format(1080, 240)
+        assertEquals(out[1], choosePlan(native, out, target, true).output)
+        assertEquals(out[0], choosePlan(native, out, target, false).output)
+        assertEquals(native[0], choosePlan(native, out, target, false).input)
+        assertTrue(choosePlan(native, out, target, true).input.fast)
+        assertEquals(60, choosePlan(native, out, Format(1080, 60), false).output.fps)
+    }
+
+    @Test
+    fun cutsOnlyAtExplicitPauses() {
+        val clip = PauseTimeline(listOf(1_200_000L, 2_400_000L), 30, 3_667_000L, 3_254_000L)
+        assertFalse(clip.atCut(500_000L, 770_000L))
+        assertFalse(clip.atCut(1_085_500L, 1_124_500L))
+        assertEquals(0, clip.removedUs)
+        assertTrue(clip.atCut(1_124_500L, 1_376_755L))
+        assertTrue(clip.atCut(2_410_044L, 2_634_533L))
+        assertTrue(clip.removedUs in 390_000L..413_000L)
+        val clean = PauseTimeline(emptyList(), 30, 4_000_000L, 3_000_000L)
+        assertFalse(clean.atCut(800_000L, 1_400_000L))
+        assertEquals(0, clean.removedUs)
+        val audio = PauseTimeline(listOf(1_000_000L), 30, 4_000_000L, 4_000_000L)
+        assertTrue(audio.atCut(970_000L, 1_180_000L))
+        assertEquals(0, audio.removedUs)
+    }
+
+    @Test
+    fun recordingStorageBudget() {
+        assertEquals(80_000_000L + 61 * 1_200_000L, recordingReserve(60, 8_000_000))
+        assertTrue(recordingReserve(3600, 180_256_000L) > 81_000_000_000L)
+        assertTrue(recordingReserve(300, 8_000_000L) > recordingReserve(60, 8_000_000L))
+        assertTrue(recordingReserve(60, 8_000_000L) > recordingReserve(60, 2_000_000L))
+    }
+
+    @Test
+    fun bitrate() {
+        val f = Format(1080, 60)
+        val high = targetBitrate(f, 0, 0, true)
+        val half = targetBitrate(f, 50, 0, true)
+        assertTrue(kotlin.math.abs(half * 2 - high) <= 1)
+        assertTrue(targetBitrate(f, 50, 0, false) > half)
+        assertEquals(4_000_000, targetBitrate(f, 95, 4, false))
+    }
+
+    @Test
+    fun offlineSuggestions() {
+        assertEquals("Food", suggest("Italian FOOD").name)
+        assertTrue(suggest("white text on blue").highlights > 20)
+        assertTrue(suggest("people at night").shadows > 20)
+    }
+}

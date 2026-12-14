@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <title>Supamera</title>
+  <rect width="108" height="108" rx="24" fill="#0b0b0e"/>
+  <g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 48V35Q22 30 27 30H52M56 78H81Q86 78 86 73V60" stroke="#eecb8e"/>
+    <path d="M52 45C48 37 34 45 33 58C32 69 43 70 49 62M73 50C65 44 55 54 55 62C55 72 67 65 72 54L74 49C70 62 70 70 78 63" stroke="#fffaf0"/>
+  </g>
+  <circle cx="80" cy="33" r="5" fill="#ff403d"/>
+</svg>

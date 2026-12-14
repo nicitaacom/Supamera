@@ -1,0 +1,168 @@
+package com.nicitaacom.supamera
+
+import android.content.Context
+import kotlin.reflect.KProperty
+import org.json.JSONArray
+import org.json.JSONObject
+
+fun Look.pack() =
+    JSONArray(
+        listOf(
+            name,
+            warmth,
+            tint,
+            contrast,
+            saturation,
+            shadows,
+            highlights,
+            grain,
+            vignette,
+            bloom,
+            halo,
+            leak,
+            scratches,
+            gate,
+            fade,
+            intensity,
+            lut,
+            teal,
+            vhs,
+            size,
+            iso,
+            ev,
+            blur,
+        )
+    )
+
+fun JSONArray.look() =
+    Look(
+        getString(0),
+        getInt(1),
+        getInt(2),
+        getInt(3),
+        getInt(4),
+        getInt(5),
+        getInt(6),
+        getInt(7),
+        getInt(8),
+        getInt(9),
+        getInt(10),
+        getInt(11),
+        getInt(12),
+        getInt(13),
+        getInt(14),
+        getInt(15),
+        getString(16),
+        getInt(17),
+        getInt(18),
+        getInt(19),
+        getInt(20),
+        getInt(21),
+        optInt(22, 0),
+    )
+
+class Settings(context: Context) {
+    private val store = context.getSharedPreferences("camera", 0)
+
+    private inner class Setting<T>(val initial: T) {
+        @Suppress("UNCHECKED_CAST")
+        operator fun getValue(owner: Settings, p: KProperty<*>): T =
+            when (initial) {
+                is Boolean -> store.getBoolean(p.name, initial)
+                is Int -> store.getInt(p.name, initial)
+                else -> store.getString(p.name, initial as String)
+            }
+                as T
+
+        operator fun setValue(owner: Settings, p: KProperty<*>, value: T) {
+            val edit = store.edit()
+            when (value) {
+                is Boolean -> edit.putBoolean(p.name, value)
+                is Int -> edit.putInt(p.name, value)
+                else -> edit.putString(p.name, value as String)
+            }
+            edit.apply()
+        }
+    }
+
+    var startup by Setting("Video")
+    var last by Setting("Video")
+    var accent by Setting(COLORS.first())
+    var minimal by Setting(false)
+    var height by Setting(1080)
+    var fps by Setting(60)
+    var speed by Setting(false)
+    var compression by Setting(true)
+    var percent by Setting(60)
+    var custom by Setting(0)
+    var codec by Setting("Auto")
+    var stability by Setting(0)
+    var audio by Setting(128)
+    var mic by Setting("")
+    var template by Setting(DEFAULT_NAME)
+    var duplicate by Setting("({n})")
+    var prefix by Setting(false)
+    var folders by Setting(true)
+    var smart by Setting(true)
+    var grid by Setting(false)
+    var horizon by Setting(false)
+    var zebra by Setting(false)
+    var peaks by Setting(false)
+    var histogram by Setting(false)
+    var lowLight by Setting(true)
+    var noise by Setting(1)
+    var hdr by Setting(false)
+    var raw by Setting(false)
+    var quality by Setting(96)
+    var quick by Setting(true)
+    var lockTools by Setting(true)
+    var showFilms by Setting(true)
+    var showZoom by Setting(true)
+    var showFlash by Setting(true)
+    var showTimer by Setting(true)
+    var manualTools by Setting(true)
+    private var selected by Setting(STOCK.first().pack().toString())
+    private var customLooks by Setting("{}")
+    var look: Look = runCatching { JSONArray(selected).look() }.getOrDefault(STOCK.first())
+        set(value) {
+            field = value
+            selected = value.pack().toString()
+        }
+
+    val looks
+        get() =
+            STOCK +
+                JSONObject(customLooks).let { db ->
+                    db.keys().asSequence().map { db.getJSONArray(it).look() }.toList()
+                }
+
+    fun save(grade: Look) {
+        customLooks = JSONObject(customLooks).put(grade.name, grade.pack()).toString()
+        look = grade
+    }
+
+    fun forget(name: String) {
+        customLooks = JSONObject(customLooks).apply { remove(name) }.toString()
+        if (look.name == name) look = STOCK[0]
+    }
+
+    fun target() = Format(height, fps)
+
+    fun bitrate(f: Format, efficient: Boolean) =
+        targetBitrate(f, if (compression) percent else 0, if (compression) custom else 0, efficient)
+}
+
+data class Controls(
+    val video: Boolean = true,
+    val zoom: Float = 1f,
+    val iso: Int = 0,
+    val shutter: Int = 0,
+    val ev: Int = 0,
+    val autoBias: Int = 0,
+    val focus: Float = -1f,
+    val locked: Boolean = false,
+    val wb: Int = 1,
+    val flash: Int = 0,
+    val tapX: Float = -1f,
+    val tapY: Float = -1f,
+)

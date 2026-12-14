@@ -1,0 +1,177 @@
+package com.nicitaacom.supamera
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.*
+import android.test.InstrumentationTestCase
+import android.view.View
+import java.io.File
+
+@Suppress("DEPRECATION")
+class LayoutTest : InstrumentationTestCase() {
+    fun testCancelAndRestartTimer() {
+        val ctx = instrumentation.targetContext
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val count =
+            MainActivity::class.java.getDeclaredField("countdown").apply { isAccessible = true }
+        fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
+        fun control(name: String): View {
+            val root = a.finder.parent as android.view.ViewGroup
+            val hud = root.getChildAt(root.childCount - 1) as android.view.ViewGroup
+            return (0 until hud.childCount)
+                .map { hud.getChildAt(it) }
+                .first { it.contentDescription == name }
+        }
+        try {
+            instrumentation.waitForIdleSync()
+            ui {
+                a.mode(true)
+                a.ready(a.lens)
+                a.timer = 3
+                control("Record").performClick()
+                assertEquals(3, count.getInt(a))
+            }
+            Thread.sleep(340)
+            ui {
+                control("Record").performClick()
+                assertEquals(0, count.getInt(a))
+                control("Record").performClick()
+            }
+            Thread.sleep(1120)
+            ui {
+                assertEquals(2, count.getInt(a))
+                val panel = a.sheet("Settings")
+                assertEquals(0, count.getInt(a))
+                panel.dismiss()
+            }
+            Thread.sleep(1050)
+            ui {
+                assertEquals(0, count.getInt(a))
+                a.started(a.route())
+                a.warning("Control unavailable on this lens")
+                assertTrue(control("Stop recording").isEnabled)
+            }
+        } finally {
+            ui { a.finish() }
+        }
+    }
+
+    private fun View.findViewWithTextTag(name: String): View {
+        val matches = arrayListOf<View>()
+        findViewsWithText(matches, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return matches.single()
+    }
+
+    fun testScreens() {
+        val ctx = instrumentation.targetContext
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
+        fun save(name: String, v: View) {
+            Thread.sleep(640)
+            ui {
+                check(a.finder.visibility == View.INVISIBLE)
+                val image = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+                v.draw(Canvas(image))
+                File(ctx.cacheDir, "layout-$name.png").outputStream().use {
+                    image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                image.recycle()
+            }
+        }
+        fun checkRecordLayout(recording: Boolean, minimal: Boolean) {
+            val state =
+                MainActivity::class.java.getDeclaredField("recording").apply { isAccessible = true }
+            ui {
+                state.setBoolean(a, recording)
+                a.prefs.minimal = minimal
+                a.layoutHud()
+            }
+            instrumentation.waitForIdleSync()
+            ui {
+                val root = a.finder.parent as android.view.ViewGroup
+                val hud = root.getChildAt(root.childCount - 1) as android.view.ViewGroup
+                val button =
+                    (0 until hud.childCount)
+                        .map { hud.getChildAt(it) }
+                        .first {
+                            it.contentDescription == if (recording) "Stop recording" else "Record"
+                        } as android.view.ViewGroup
+                assertEquals(a.dp(12), hud.width - button.right)
+                assertEquals(a.dp(12), hud.height - button.bottom)
+                assertTrue(button.width > button.height * 1.8f)
+                assertEquals(
+                    if (recording) "STOP" else "REC",
+                    (button.getChildAt(1) as android.widget.TextView).text.toString(),
+                )
+                assertEquals(a.dp(12), button.getChildAt(0).width)
+            }
+        }
+        try {
+            ui {
+                a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                a.status(100, 10_000_000)
+            }
+            checkRecordLayout(false, false)
+            save("main", a.finder.parent as View)
+            checkRecordLayout(true, false)
+            checkRecordLayout(false, true)
+            save("minimal", a.finder.parent as View)
+            checkRecordLayout(false, false)
+            val field =
+                MainActivity::class.java.getDeclaredField("panelNow").apply { isAccessible = true }
+            ui { a.settingsMenu() }
+            val settings = field.get(a) as Sheet
+            save("settings", settings.window!!.decorView)
+            ui {
+                settings.dismiss()
+                a.formatMenu(true)
+            }
+            val format = field.get(a) as Sheet
+            save("format", format.window!!.decorView)
+            ui {
+                val reduction =
+                    format.body.findViewWithTextTag("Reduce file size") as android.widget.Switch
+                val slider =
+                    format.body.findViewWithTextTag("Bitrate reduction") as android.widget.SeekBar
+                reduction.isChecked = false
+                assertEquals(View.GONE, slider.visibility)
+                reduction.isChecked = true
+                assertEquals(View.VISIBLE, slider.visibility)
+                format.dismiss()
+            }
+            val sheets =
+                listOf<() -> Unit>(
+                    { a.namingMenu() },
+                    { a.director() },
+                    { a.lookMenu() },
+                    { a.manualMenu("ISO") },
+                    { a.manualMenu("Shutter") },
+                    { a.gallery() },
+                    { a.formatMenu(false) },
+                )
+            for (show in sheets) {
+                ui { show() }
+                Thread.sleep(180)
+                val sheet = field.get(a) as Sheet
+                assertTrue(sheet.isShowing)
+                ui { sheet.dismiss() }
+            }
+            ui { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            Thread.sleep(700)
+            checkRecordLayout(false, false)
+            save("wide", a.finder.parent as View)
+            checkRecordLayout(true, false)
+            save("stop", a.finder.parent as View)
+            checkRecordLayout(false, true)
+            checkRecordLayout(false, false)
+        } finally {
+            ui { a.finish() }
+        }
+    }
+}
