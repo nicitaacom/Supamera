@@ -284,6 +284,7 @@ fun Library.savePhoto(
     dest: Destination,
     quality: Int,
     aspect: Float = 0f,
+    timestamp: CaptureStamp? = null,
 ): Uri {
     val original = decodePhoto(source)
     val processed =
@@ -293,6 +294,7 @@ fun Library.savePhoto(
             original.recycle()
         }
     return try {
+        timestamp?.printOn(processed)
         write(dest, "jpg") { check(processed.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
     } finally {
         processed.recycle()

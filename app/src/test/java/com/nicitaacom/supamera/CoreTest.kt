@@ -117,6 +117,27 @@ class CoreTest {
     }
 
     @Test
+    fun stampsUseCaptureClock() {
+        val style = StampStyle(enabled = true)
+        val stamp =
+            CaptureStamp(
+                style,
+                java.time.Instant.parse("2026-12-31T22:59:59.600Z").toEpochMilli(),
+                java.time.ZoneId.of("Europe/Berlin"),
+            )
+        assertEquals("31.12.2026 23:59:59", stamp.textAt(0))
+        assertEquals("01.01.2027 00:00:00", stamp.textAt(420))
+        val resumed = stamp.resumed(1500, 65_000).resumed(4000, 3000)
+        assertEquals(stamp.wallMs(1000), resumed.wallMs(1000))
+        assertEquals(stamp.wallMs(67_000), resumed.wallMs(2000))
+        assertEquals(stamp.wallMs(72_000), resumed.wallMs(4000))
+        assertEquals("07 Jan 26 09:55 AM", style.copy(pattern = "DD MMM YY hh:mm AP").text(t))
+        assertTrue(validStampPattern("YYYY / MM / DD"))
+        assertFalse(validStampPattern("0000"))
+        assertNull(StampStyle().capture())
+    }
+
+    @Test
     fun bitrate() {
         val f = Format(1080, 60)
         val high = targetBitrate(f, 0, 0, true)

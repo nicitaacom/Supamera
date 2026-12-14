@@ -63,6 +63,17 @@ fun JSONArray.look() =
         optInt(22, 0),
     )
 
+fun StampStyle.pack() = JSONArray(listOf(enabled, color, pattern, font, size))
+
+fun JSONArray.stampStyle() =
+    StampStyle(
+        getBoolean(0),
+        getInt(1) or 0xff000000.toInt(),
+        getString(2).takeIf(::validStampPattern) ?: STAMP_FORMATS.first(),
+        getString(3).takeIf { it in STAMP_FONTS } ?: STAMP_FONTS.first(),
+        getInt(4).coerceIn(16, 84),
+    )
+
 fun Display.fastestMode(): Display.Mode {
     val now = mode
     return supportedModes
@@ -93,6 +104,16 @@ class Settings(context: Context) {
             edit.apply()
         }
     }
+
+    private var stampValues by Setting("")
+    var timestamp: StampStyle =
+        stampValues
+            .takeIf { it.isNotBlank() }
+            ?.let { runCatching { JSONArray(it).stampStyle() }.getOrNull() } ?: StampStyle()
+        set(value) {
+            field = value
+            stampValues = value.pack().toString()
+        }
 
     var startup by Setting("Video")
     var last by Setting("Video")

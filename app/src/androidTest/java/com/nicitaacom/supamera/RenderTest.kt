@@ -9,7 +9,7 @@ import android.test.InstrumentationTestCase
 import java.io.File
 import kotlin.math.*
 
-internal fun syntheticClip(input: File, rate: Int = 24) {
+internal fun syntheticClip(input: File, rotation: Int = 0, rate: Int = 24) {
     val enc = MediaCodec.createEncoderByType("video/avc")
     val fmt = MediaFormat.createVideoFormat("video/avc", 1280, 720)
     fmt.setInteger(
@@ -22,6 +22,7 @@ internal fun syntheticClip(input: File, rate: Int = 24) {
     enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
     val s = enc.createInputSurface()
     val mux = MediaMuxer(input.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    mux.setOrientationHint(rotation)
     var track = -1
     val info = MediaCodec.BufferInfo()
     fun drain(done: Boolean) {

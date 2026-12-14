@@ -79,7 +79,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var recording = false
     private var paused = false
     private var pending = false
-    private var stamp = 0L
+    private var startedAt = 0L
+    private var capturedStamp: CaptureStamp? = null
     private var pauseAt = 0L
     private var recordDate = LocalDateTime.now()
     private var burstLeft = 0
@@ -642,6 +643,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             captureId++
             recordDate = LocalDateTime.now()
             savedGrade = grade()
+            capturedStamp = prefs.timestamp.capture()
             message(if (video) "Starting…" else "Capturing…")
             if (video) {
                 val angle = rotation
@@ -664,7 +666,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         recording = true
         paused = false
         outputBitsPerSecond = route.bitrate.toLong() + prefs.audio * 1000L
-        stamp = SystemClock.elapsedRealtime()
+        startedAt = SystemClock.elapsedRealtime()
+        capturedStamp = capturedStamp?.copy(startMs = System.currentTimeMillis())
         layoutHud()
         clock.run()
     }
@@ -674,7 +677,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             override fun run() {
                 if (!recording) return
                 val elapsed =
-                    ((if (paused) pauseAt else SystemClock.elapsedRealtime()) - stamp) / 1000
+                    ((if (paused) pauseAt else SystemClock.elapsedRealtime()) - startedAt) / 1000
                 message(
                     (if (paused) "Ⅱ   " else "●   ") +
                         "%02d:%02d".format(elapsed / 60, elapsed % 60)
@@ -697,7 +700,11 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             if (ok) {
                 val now = SystemClock.elapsedRealtime()
                 paused = !paused
-                if (paused) pauseAt = now else stamp += now - pauseAt
+                if (paused) pauseAt = now
+                else {
+                    capturedStamp = capturedStamp?.resumed(pauseAt - startedAt, now - pauseAt)
+                    startedAt += now - pauseAt
+                }
                 layoutHud()
             } else toast("Pause unavailable")
         }
@@ -719,6 +726,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 if (lens.stab && prefs.stability == 1) 0 else prefs.stability,
                 resumesUs = route.resumesUs,
                 inputFps = route.plan.input.fps,
+                timestamp = capturedStamp,
             )
         val dest = prefs.destination(true, grade.look, out.fps, "${out.height}p", recordDate)
         if (!isDestroyed && active) {
@@ -745,9 +753,16 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val lib = Library(applicationContext)
         val quality = prefs.quality
         val id = captureId
+        val timestamp = capturedStamp
         photoSaver.execute {
             val result = runCatching {
-                lib.savePhoto(ImageDecoder.createSource(ByteBuffer.wrap(jpeg)), g, dest, quality)
+                lib.savePhoto(
+                    ImageDecoder.createSource(ByteBuffer.wrap(jpeg)),
+                    g,
+                    dest,
+                    quality,
+                    timestamp = timestamp,
+                )
             }
             val rawSaved =
                 raw == null ||
@@ -764,6 +779,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     return@post
                 }
                 if (result.isSuccess && --burstLeft > 0 && active) {
+                    recordDate = LocalDateTime.now()
+                    capturedStamp = capturedStamp?.copy(startMs = System.currentTimeMillis())
                     camera.take(rotation)
                 } else {
                     pending = false
@@ -1006,6 +1023,38 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             if (wide) hud.place(scene, base, MATCH, right)
             else hud.place(scene, MATCH, base, bottom)
         }
+        val ink = if (recording) capturedStamp?.style else prefs.timestamp
+        if (ink?.enabled == true) {
+            // Reserve the visible corner above the controls. The saved frame uses its full corner.
+            val margin = stampMargin(min(fw, fh))
+            val rightInset =
+                max(
+                    w - (aw + fw) / 2 + margin,
+                    dp(if (wide) end + if (recording) 12 else 58 else 12),
+                )
+            val bottomInset =
+                max(
+                    h - (ah + fh) / 2 + margin,
+                    dp(
+                        when {
+                            wide && recording -> 80
+                            wide -> if (quick) 58 else 18
+                            else -> base + strip + (if (quick) 94 else if (simple) 6 else 54)
+                        }
+                    ),
+                )
+            val leftInset = if (wide && pro) 192 else 12
+            val space =
+                (w - rightInset - max(dp(leftInset), (aw - fw) / 2 + margin)).coerceAtLeast(1)
+            val label = StampView(this, ink, min(fw, fh))
+            hud.addView(
+                label,
+                FrameLayout.LayoutParams(space, dp(58), Gravity.BOTTOM or Gravity.RIGHT).apply {
+                    rightMargin = rightInset
+                    bottomMargin = bottomInset
+                },
+            )
+        }
         if (films) stockStrip(wide, base, theme)
         if (quick) quickRow(if (wide) 10 else base + strip + 3, end, theme)
         if (!simple && prefs.showZoom && lens.zoom > 1.01f) {
@@ -1101,6 +1150,11 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             return
         }
 
+        val stampWidth =
+            if (wide || winter && w >= dp(304)) captureWidth
+            else min(88, (w / resources.displayMetrics.density / 2 - 86).toInt().coerceAtLeast(42))
+        hud.place(stampControl(stampWidth, theme), stampWidth, 38, corner, inset, 73)
+
         val deck = row(wide)
         val sideList = winter && wide && h >= dp(275)
         if (sideList) {
@@ -1174,7 +1228,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         } else {
             hud.place(deck, MATCH, captureHeight, Gravity.BOTTOM or Gravity.LEFT, 0, inset)
             (deck.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(captureWidth + inset)
-            if (winter) hud.place(modeButtons(), WRAP, 34, corner, inset + captureWidth + 10, 75)
+            if (winter) hud.place(modeButtons(), WRAP, 34, corner, inset + stampWidth + 10, 75)
             else hud.place(modeButtons(), WRAP, 32, bottom, 0, captureHeight + inset + 9)
         }
     }

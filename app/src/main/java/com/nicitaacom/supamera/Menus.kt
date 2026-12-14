@@ -234,6 +234,10 @@ fun MainActivity.settingsMenu() {
         d.dismiss()
         formatMenu(false)
     }
+    d.line("Timestamp", if (p.timestamp.enabled) "On" else "Off") {
+        d.dismiss()
+        timestampMenu()
+    }
     d.line("Files & folders") {
         d.dismiss()
         namingMenu()

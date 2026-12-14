@@ -5,8 +5,32 @@ import android.content.*
 import android.content.pm.ServiceInfo
 import android.os.*
 import java.io.File
+import java.time.ZoneId
 import java.util.concurrent.Executors
 import org.json.JSONArray
+
+private fun CaptureStamp.pack() =
+    JSONArray(
+        listOf(
+            style.pack(),
+            startMs,
+            zone.id,
+            JSONArray(jumps.map { JSONArray(listOf(it.atMs, it.skippedMs)) }),
+        )
+    )
+
+private fun JSONArray.captureStamp() =
+    CaptureStamp(
+        getJSONArray(0).stampStyle(),
+        getLong(1),
+        ZoneId.of(getString(2)),
+        getJSONArray(3).let { steps ->
+            List(steps.length()) {
+                val pair = steps.getJSONArray(it)
+                ClockJump(pair.getLong(0), pair.getLong(1))
+            }
+        },
+    )
 
 data class RenderTask(
     val source: File,
@@ -41,6 +65,7 @@ data class RenderTask(
                     rowId,
                     JSONArray(job.resumesUs),
                     job.inputFps,
+                    job.timestamp?.pack(),
                 )
             )
         val temp = File(source.path + ".tmp")
@@ -72,6 +97,7 @@ data class RenderTask(
                         ?.let { arr -> List(arr.length()) { arr.getLong(it) } }
                         .orEmpty(),
                     a.optInt(18, 30),
+                    a.optJSONArray(19)?.captureStamp(),
                 )
             return RenderTask(
                 File(f.path.removeSuffix(".job")),

@@ -188,6 +188,14 @@ class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
                 )
                 path(19, 1, 20, 4, 23, 5, 20, 6, 19, 9, 18, 6, 15, 5, 18, 4, 19, 1)
             }
+            "stamp" -> {
+                c.drawRoundRect(3f, 5f, 21f, 21f, 3f, 3f, p)
+                line(7, 3, 7, 7)
+                line(17, 3, 17, 7)
+                line(3, 10, 21, 10)
+                line(8, 15.5, 10.5, 18)
+                line(10.5, 18, 16, 13)
+            }
             "timer" -> {
                 circle(12, 14, 8f)
                 line(9, 2, 15, 2)

@@ -21,6 +21,7 @@ data class Export(
     val aspect: Float = 0f,
     val resumesUs: List<Long> = emptyList(),
     val inputFps: Int = 30,
+    val timestamp: CaptureStamp? = null,
 )
 
 data class Measurement(val frames: Int, val durationUs: Long, val audioUs: Long) {
@@ -166,6 +167,7 @@ class Movie(private val ctx: Context) {
             var b = Frame(w, h)
             val motion by lazy(LazyThreadSafetyMode.NONE) { Motion(ctx, w, h) }
             val film = Film(ctx)
+            val timestamp = job.timestamp?.let { MovieStamp(it, ow, oh, rotation) }
             val outInfo = MediaCodec.BufferInfo()
             val inInfo = MediaCodec.BufferInfo()
             val soundInfo = MediaCodec.BufferInfo()
@@ -252,6 +254,10 @@ class Movie(private val ctx: Context) {
                     if (job.stability > 0) motion.offsetX(t) else 0f,
                     if (job.stability > 0) motion.offsetY(t) else 0f,
                 )
+                // The recording clock starts before the first picture. Pause jumps
+                // already include the wall time lost at each resume. Adding the
+                // encoder's discarded gap here would count part of a pause twice.
+                timestamp?.draw((begin + us) / 1000L)
                 display.swap(us * 1000)
                 tick++
                 val percent = (us * 100 / duration).toInt()

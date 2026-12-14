@@ -110,10 +110,18 @@ class LayoutTest : InstrumentationTestCase() {
                     (button.getChildAt(1) as android.widget.TextView).text.toString(),
                 )
                 assertEquals(a.dp(12), button.getChildAt(0).width)
+                if (!recording) {
+                    val stamp = hud.findViewWithTextTag("Timestamp settings")
+                    assertEquals(button.right, stamp.right)
+                    assertTrue(stamp.bottom < button.top)
+                }
             }
         }
         try {
             ui {
+                a.prefs.useDisplayFps()
+                a.prefs.look = STOCK.first()
+                a.prefs.timestamp = StampStyle()
                 a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 a.status(100, 10_000_000)
             }
@@ -125,6 +133,39 @@ class LayoutTest : InstrumentationTestCase() {
             checkRecordLayout(false, false)
             val field =
                 MainActivity::class.java.getDeclaredField("panelNow").apply { isAccessible = true }
+            val before = a.prefs.timestamp
+            ui {
+                (a.finder.parent as View).findViewWithTextTag("Timestamp settings").performClick()
+            }
+            val stamp = field.get(a) as Sheet
+            ui {
+                (stamp.body.findViewWithTextTag("Stamp photos and videos") as android.widget.Switch)
+                    .isChecked = true
+                stamp.body.findViewWithTextTag("Stamp color #FFB44D").performClick()
+                assertEquals(a.prefs.timestamp, Settings(ctx).timestamp)
+                assertTrue(a.prefs.timestamp.enabled)
+            }
+            save("timestamp", stamp.window!!.decorView)
+            ui { stamp.dismiss() }
+            save("stamped", a.finder.parent as View)
+            ui {
+                a.decoration = Season.HALLOWEEN
+                a.layoutHud()
+            }
+            save("halloween", a.finder.parent as View)
+            ui { a.timestampMenu() }
+            val fall = field.get(a) as Sheet
+            save("halloween-sheet", fall.window!!.decorView)
+            ui {
+                fall.dismiss()
+                a.decoration = Season.STANDARD
+                a.layoutHud()
+            }
+            save("standard", a.finder.parent as View)
+            ui {
+                a.decoration = Season.NEW_YEAR
+                a.layoutHud()
+            }
             ui { a.settingsMenu() }
             val settings = field.get(a) as Sheet
             save("settings", settings.window!!.decorView)
@@ -165,6 +206,29 @@ class LayoutTest : InstrumentationTestCase() {
             ui { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             Thread.sleep(700)
             checkRecordLayout(false, false)
+            save("stamp-wide", a.finder.parent as View)
+            ui {
+                val root = a.finder.parent as View
+                val matches = arrayListOf<View>()
+                root.findViewsWithText(
+                    matches,
+                    "Film adjustments",
+                    View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+                )
+                matches.first { it.isClickable }.performClick()
+            }
+            val looks = field.get(a) as Sheet
+            ui {
+                assertTrue(looks.isShowing)
+                looks.dismiss()
+                a.mode(false)
+            }
+            save("photo-wide", a.finder.parent as View)
+            ui { a.mode(true) }
+            ui {
+                a.prefs.timestamp = before
+                a.layoutHud()
+            }
             save("wide", a.finder.parent as View)
             checkRecordLayout(true, false)
             save("stop", a.finder.parent as View)
