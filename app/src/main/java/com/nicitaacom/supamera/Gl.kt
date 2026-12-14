@@ -257,6 +257,7 @@ data class Grade(
     val peaks: Boolean = false,
     val zebra: Boolean = false,
     val sharpen: Float = 0f,
+    val denoise: Int = 0,
 ) {
     val neutral = look == Look(name = look.name, ev = look.ev, iso = look.iso)
 }
@@ -330,6 +331,14 @@ class Film(private val ctx: Context, private val live: Boolean = false) {
             vec("transform", sx, sy, dx, dy)
             f("time", time)
             f("defocus", l.blur / 100f)
+            f(
+                "denoise",
+                when (g.denoise) {
+                    1 -> .56f
+                    2 -> .82f
+                    else -> 0f
+                },
+            )
             vec("balance", l.warmth / 100f, l.tint / 100f, l.contrast / 100f, l.saturation / 100f)
             vec("tone", l.shadows / 100f, l.highlights / 100f, l.fade / 100f, l.teal / 100f)
             vec("glow", l.bloom / 100f, l.halo / 100f, l.vignette / 100f, l.leak / 100f)

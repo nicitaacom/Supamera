@@ -278,6 +278,7 @@ fun MainActivity.settingsMenu() {
         d.pick("Noise reduction", noise[p.noise], noise.filterIndexed { i, _ -> i in supported }) {
             p.noise = noise.indexOf(it)
             adjust(controls)
+            updateGrade()
         }
     d.section("Appearance")
     val colors = row()
@@ -311,11 +312,11 @@ fun MainActivity.settingsMenu() {
         p.horizon = it
         updateGrade()
     }
-    d.toggle("Focus peaking · monochrome", p.peaks) {
+    d.toggle("Focus peaking while adjusting", p.peaks) {
         p.peaks = it
         updateGrade()
     }
-    d.toggle("Exposure stripes · monochrome", p.zebra) {
+    d.toggle("Stripes while adjusting exposure", p.zebra) {
         p.zebra = it
         updateGrade()
     }
@@ -323,7 +324,9 @@ fun MainActivity.settingsMenu() {
         p.histogram = it
         updateGrade()
     }
-    d.note("Guides are visible only in the viewfinder.")
+    d.note(
+        "Peaking appears only in Focus. Stripes appear only in Exposure, ISO or Shutter. Guides stay out of saved files."
+    )
     d.open()
 }
 
@@ -573,6 +576,10 @@ fun MainActivity.manualMenu(key: String) {
             }
         }
     }
-    d.setOnDismissListener { layoutHud() }
+    d.setOnShowListener { showAdjustmentGuides(key) }
+    d.setOnDismissListener {
+        showAdjustmentGuides(null)
+        layoutHud()
+    }
     d.open()
 }

@@ -66,6 +66,7 @@ data class RenderTask(
                     JSONArray(job.resumesUs),
                     job.inputFps,
                     job.timestamp?.pack(),
+                    g.denoise,
                 )
             )
         val temp = File(source.path + ".tmp")
@@ -82,6 +83,7 @@ data class RenderTask(
                     a.getBoolean(5),
                     a.getBoolean(6),
                     sharpen = a.getDouble(7).toFloat(),
+                    denoise = a.optInt(20, 0),
                 )
             val job =
                 Export(

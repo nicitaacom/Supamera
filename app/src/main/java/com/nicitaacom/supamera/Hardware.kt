@@ -108,6 +108,9 @@ class Lens(val id: String, val c: C) {
     val diopter = c[C.LENS_INFO_MINIMUM_FOCUS_DISTANCE] ?: 0f
     val flash = c[C.FLASH_INFO_AVAILABLE] == true
     val raw = C.REQUEST_AVAILABLE_CAPABILITIES_RAW in caps
+    val canDisableEdges =
+        C.EDGE_MODE_OFF in (c[C.EDGE_AVAILABLE_EDGE_MODES] ?: intArrayOf()) &&
+            android.hardware.camera2.CaptureRequest.EDGE_MODE in c.availableCaptureRequestKeys
     val hdr = C.CONTROL_SCENE_MODE_HDR in (c[C.CONTROL_AVAILABLE_SCENE_MODES] ?: intArrayOf())
     val stab =
         C.CONTROL_VIDEO_STABILIZATION_MODE_ON in

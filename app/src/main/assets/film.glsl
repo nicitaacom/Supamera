@@ -13,7 +13,7 @@ uniform float neutral;
 uniform sampler3D cube;
 uniform vec2 pixel;
 uniform vec4 balance, tone, glow, damage, options, guide, transform;
-uniform float time,defocus;
+uniform float time,defocus,denoise;
 const vec3 weights = vec3(.2126,.7152,.0722);
 
 float random(vec2 p) {
@@ -34,7 +34,7 @@ void main() {
     float stamp=floor(time*24.);
     float vhs=damage.w;
     if(vhs>0.) p.x+=.004*vhs*(random(vec2(floor(p.y*180.),stamp))-.5);
-    vec3 inputColor=src(p);
+    vec3 inputColor=clamp(src(p),0.,1.);
     vec3 c=inputColor;
     if(defocus>.001){
         // A feathered oval keeps the center sharp. A rotating disc avoids axial blur streaks.
@@ -53,7 +53,8 @@ void main() {
             c=sum/weight;
         }
     }
-    float lum=dot(c,weights);
+    float lum=clamp(dot(c,weights),0.,1.);
+    float shadowNoise=denoise*(1.-smoothstep(.17,.48,lum));
     // Avoid turning faint sensor chroma noise into colored patches when lifting near-black values.
     if(guide.w>0.){
         float spread=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
@@ -61,11 +62,27 @@ void main() {
         c=mix(c,vec3(lum),lowSignal);
     }
     float edge=0.;
-    if (guide.x>.5 || guide.z>.0) {
-        vec3 avg=(src(p+vec2(pixel.x,0))+src(p-vec2(pixel.x,0))+
-                  src(p+vec2(0,pixel.y))+src(p-vec2(0,pixel.y)))*.25;
-        edge=abs(dot(c-avg,weights));
-        c+=(c-avg)*guide.z;
+    if (guide.x>.5 || guide.z>.0 || shadowNoise>.001) {
+        vec3 left=src(p-vec2(pixel.x,0)), right=src(p+vec2(pixel.x,0));
+        vec3 top=src(p+vec2(0,pixel.y)), bottom=src(p-vec2(0,pixel.y));
+        vec3 avg=(left+right+top+bottom)*.25;
+        edge=abs(dot(inputColor-avg,weights));
+        // Suppress low-contrast shadow speckles. Reject neighbors across a
+        // strong edge so thin lights and lettering keep their true outline.
+        if(shadowNoise>.001 && defocus<=.001) {
+            vec3 diff=avg-c;
+            float amount=shadowNoise*(1.-smoothstep(.0016,.020,dot(diff,diff)));
+            c+=amount*diff;
+            lum=clamp(dot(c,weights),0.,1.);
+        }
+        if(guide.z>0.) {
+            // Recover fine detail without pushing the rim of a bright object
+            // outside the range of its original neighborhood.
+            vec3 lo=min(c,min(min(left,right),min(top,bottom)));
+            vec3 hi=max(c,max(max(left,right),max(top,bottom)));
+            float strength=guide.z*(1.-shadowNoise)*(1.-smoothstep(.06,.20,edge));
+            c=clamp(c+(c-avg)*strength,lo,hi);
+        }
     }
     if(neutral>.5){
         // Apply one gain to all channels, preserving the camera's channel ratios.
@@ -101,7 +118,7 @@ void main() {
             c=texture(cube,coord).rgb;
         }
         float grain=random(floor(gl_FragCoord.xy/(1.+options.y*2.))+stamp*7.)-.5;
-        c+=grain*damage.x*.31;
+        c+=grain*damage.x*.31*(1.-shadowNoise);
         c*=1.-glow.z*smoothstep(.22,1.35,length(radius));
         c+=glow.w*vec3(1.,.22,.04)*exp(-9.*uv.x)*(.75+.25*sin(time*2.4));
         if(damage.y>0.){
@@ -117,7 +134,7 @@ void main() {
         }
     }
     if(guide.y>.5 && max(inputColor.r,max(inputColor.g,inputColor.b))>.97 &&
-        fract((gl_FragCoord.x+gl_FragCoord.y)/14.)<.48) c=vec3(.12);
-    if(guide.x>.5 && edge>.073)c=vec3(lum>.5 ? .08 : .96);
+        fract((gl_FragCoord.x+gl_FragCoord.y)/14.)<.48) c*=.74;
+    if(guide.x>.5) c*=1.-.27*smoothstep(.073,.135,edge)*(1.-smoothstep(.73,.96,lum));
     color=vec4(clamp(c,0.,1.),1.);
 }

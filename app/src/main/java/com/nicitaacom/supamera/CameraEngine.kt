@@ -494,6 +494,9 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                     (c[C.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES] ?: intArrayOf())
             )
                 set(Rq.NOISE_REDUCTION_MODE, prefs.noise)
+            // Let the renderer control edge contrast. Vendor sharpening can
+            // outline plates and text even with a completely neutral look.
+            if (lens.canDisableEdges) set(Rq.EDGE_MODE, Rq.EDGE_MODE_OFF)
             if (lens.stab && o.video)
                 set(Rq.CONTROL_VIDEO_STABILIZATION_MODE, if (prefs.stability > 0) 1 else 0)
         }

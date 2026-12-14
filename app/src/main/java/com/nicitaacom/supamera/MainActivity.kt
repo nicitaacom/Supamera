@@ -117,10 +117,25 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
     }
 
-    fun grade() = Grade(prefs.look, prefs.smart, prefs.lowLight)
+    private var adjusting: String? = null
+
+    fun showAdjustmentGuides(key: String?) {
+        adjusting = key
+        updateGrade()
+    }
+
+    fun grade() = Grade(prefs.look, prefs.smart, prefs.lowLight, denoise = prefs.noise)
 
     fun updateGrade() {
-        preview?.grade = grade().copy(peaks = prefs.peaks, zebra = prefs.zebra)
+        // Peaking used to paint #141414 and #F5F5F5 on the subject in
+        // ordinary preview. Only display aids while using their own controls.
+        val aid = if (!recording && !pending) adjusting else null
+        preview?.grade =
+            grade()
+                .copy(
+                    peaks = aid == "Focus" && prefs.peaks,
+                    zebra = (aid == "Exposure" || aid == "ISO" || aid == "Shutter") && prefs.zebra,
+                )
         preview?.histogram = prefs.histogram
         overlay.grid = prefs.grid
         overlay.horizon = prefs.horizon
@@ -646,6 +661,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             capturedStamp = prefs.timestamp.capture()
             message(if (video) "Starting…" else "Capturing…")
             if (video) {
+                updateGrade()
                 val angle = rotation
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
                 camera.start(route(), angle, sound)
