@@ -147,12 +147,16 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     fun setLook(l: Look) {
-        prefs.look = l
-        controls =
-            controls.copy(iso = if (lens.manual) l.iso else 0, ev = l.ev, shutter = 0, autoBias = 0)
-        camera.adjust(controls)
-        updateGrade()
+        applyLook(l)
         layoutHud()
+    }
+
+    private fun applyLook(l: Look) {
+        prefs.look = l
+        val next =
+            controls.copy(iso = if (lens.manual) l.iso else 0, ev = l.ev, shutter = 0, autoBias = 0)
+        if (next != controls) adjust(next)
+        updateGrade()
     }
 
     override fun onCreate(state: Bundle?) {
@@ -994,6 +998,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
         if (wide && !recording) toolbar.add(modeButtons(), WRAP, 32, gap = 5)
         toolbar.space()
+        fun formatTitle() =
+            if (video) route().plan.output.let { "${it.height}p  ·  ${it.fps} fps  ˅" }
+            else "${(lens.jpeg.width*lens.jpeg.height/1e6).roundToInt()} MP  ·  JPG  ˅"
+        var formatChip: TextView? = null
         if (!recording) {
             if (lens.flash && prefs.showFlash)
                 toolbar.add(
@@ -1007,12 +1015,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     40,
                     44,
                 )
-            val format =
-                if (video) route().plan.output.let { "${it.height}p  ·  ${it.fps} fps  ˅" }
-                else "${(lens.jpeg.width*lens.jpeg.height/1e6).roundToInt()} MP  ·  JPG  ˅"
             toolbar.add(
-                chip(format, WHITE, 0x70191a1e, 12f) { formatMenu() }
+                chip(formatTitle(), WHITE, 0x70191a1e, 12f) { formatMenu() }
                     .apply {
+                        formatChip = this
                         background =
                             round(if (decorated) theme.surface() else 0x70191a1e, 10, 0x5cffffff)
                         if (decorated) decorate(theme, Trim.PLATE, 5)
@@ -1092,8 +1098,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 },
             )
         }
-        if (films) stockStrip(wide, base, theme)
-        if (quick) quickRow(if (wide) 10 else base + strip + 3, end, theme)
+        val exposure = if (quick) quickRow(if (wide) 10 else base + strip + 3, end, theme) else null
         if (!simple && prefs.showZoom && lens.zoom > 1.01f) {
             rail =
                 ZoomRail(this, lens.zoom, ::zoom).apply {
@@ -1121,6 +1126,31 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
         if (pro) {
             val name = chip("${prefs.look.name}  ˅", WHITE, SHADE, 14f) { lookMenu() }
+            if (films) {
+                val stripView =
+                    filmStrip(wide, if (wide) h else w, theme) { look ->
+                        if (recording || pending) return@filmStrip false
+                        // Keep the scroll view alive throughout a drag. Rebuilding the HUD
+                        // here would cancel the fling and discard the user's position.
+                        val wasManual = manual
+                        applyLook(look)
+                        if (video && wasManual != manual) {
+                            formatChip?.apply {
+                                text = formatTitle()
+                                contentDescription = text
+                            }
+                        }
+                        name.text = "${look.name}  ˅"
+                        name.contentDescription = name.text
+                        exposure?.text = "EV  %.1f".format(controls.ev / 10f)
+                        exposure?.setTextColor(if (controls.ev != 0) accent else WHITE)
+                        isoText?.setTextColor(if (controls.iso != 0) accent else WHITE)
+                        shutterText?.setTextColor(WHITE)
+                        true
+                    }
+                if (wide) hud.place(stripView, 70, MATCH, Gravity.RIGHT, base)
+                else hud.place(stripView, MATCH, 66, Gravity.BOTTOM, 0, base)
+            }
             name.maxWidth = dp(170)
             name.maxLines = 1
             hud.place(
@@ -1273,39 +1303,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
     }
 
-    private fun stockStrip(vertical: Boolean, base: Int, theme: Season) {
-        val r = row(vertical).apply { pad(5, 4) }
-        var selected: View? = null
-        for (l in prefs.looks) {
-            val v =
-                StockTile(this, l, accent).apply {
-                    isSelected = l.name == prefs.look.name
-                    if (isSelected) selected = this
-                    action(l.name) { if (isSelected) lookMenu() else setLook(l) }
-                    decorate(theme, Trim.FILM, l.name.hashCode())
-                }
-            r.add(v, if (vertical) 60 else 66, 56, gap = 3)
-        }
-        if (vertical) {
-            val scroll =
-                ScrollView(this).apply {
-                    isVerticalScrollBarEnabled = false
-                    addView(r)
-                }
-            hud.place(scroll, 70, MATCH, Gravity.RIGHT, base)
-            scroll.post { scroll.scrollTo(0, (selected?.top ?: 0) - scroll.height / 2 + dp(28)) }
-        } else {
-            val scroll =
-                HorizontalScrollView(this).apply {
-                    isHorizontalScrollBarEnabled = false
-                    addView(r)
-                }
-            hud.place(scroll, MATCH, 66, Gravity.BOTTOM, 0, base)
-            scroll.post { scroll.scrollTo((selected?.left ?: 0) - scroll.width / 2 + dp(33), 0) }
-        }
-    }
-
-    private fun quickRow(offset: Int, end: Int, theme: Season) {
+    private fun quickRow(offset: Int, end: Int, theme: Season): TextView {
         val r =
             row().apply {
                 background = round(if (theme == Season.STANDARD) SHADE else theme.surface(), 14)
@@ -1323,7 +1321,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
         isoText = part("ISO  Auto", "ISO", controls.iso != 0)
         shutterText = part("1/—", "Shutter", controls.shutter != 0)
-        part("EV  %.1f".format(controls.ev / 10f), "Exposure", controls.ev != 0)
+        val exposure = part("EV  %.1f".format(controls.ev / 10f), "Exposure", controls.ev != 0)
         part(if (controls.wb == 1) "AWB" else "WB", "White balance", controls.wb != 1)
         part(
             if (controls.focus >= 0) "MF" else if (lens.diopter > 0) "AF-C" else "Fixed",
@@ -1333,6 +1331,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         if (liveNs > 0) status(liveIso, liveNs)
         hud.place(r, MATCH, 36, Gravity.BOTTOM or Gravity.LEFT, 12, offset)
         (r.layoutParams as FrameLayout.LayoutParams).rightMargin = dp(12 + end)
+        return exposure
     }
 }
 

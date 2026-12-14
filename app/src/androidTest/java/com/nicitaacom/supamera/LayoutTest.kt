@@ -4,7 +4,9 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.*
 import android.test.InstrumentationTestCase
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import java.io.File
 
 @Suppress("DEPRECATION")
@@ -65,6 +67,99 @@ class LayoutTest : InstrumentationTestCase() {
         return matches.single()
     }
 
+    fun testScrollLooks() {
+        val ctx = instrumentation.targetContext
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
+        val original = a.prefs.look
+        val minimal = a.prefs.minimal
+        val show = a.prefs.showFilms
+        try {
+            for (vertical in listOf(false, true)) {
+                ui {
+                    a.prefs.minimal = false
+                    a.prefs.showFilms = true
+                    a.requestedOrientation =
+                        if (vertical) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    a.setLook(STOCK.first())
+                }
+                Thread.sleep(700)
+                instrumentation.waitForIdleSync()
+                lateinit var strip: View
+                lateinit var tiles: ViewGroup
+                var stride = 0
+                fun tile(i: Int) = tiles.getChildAt(i) as StockTile
+                fun move(offset: Int) {
+                    if (vertical) strip.scrollTo(0, offset) else strip.scrollTo(offset, 0)
+                }
+                fun checkSelected(i: Int) {
+                    assertTrue(strip.isAttachedToWindow)
+                    assertEquals(1, (0 until tiles.childCount).count { tile(it).isSelected })
+                    assertTrue(tile(i).isSelected)
+                    assertEquals(tile(i).stock, a.grade().look)
+                    assertEquals(tile(i).stock, Settings(ctx).look)
+                }
+                ui {
+                    val root = a.finder.parent as View
+                    tiles = root.findViewWithTextTag("Skin").parent as ViewGroup
+                    strip = tiles.parent as View
+                    assertEquals(vertical, strip is android.widget.ScrollView)
+                    stride =
+                        if (vertical) tile(1).top - tile(0).top else tile(1).left - tile(0).left
+                    checkSelected(0)
+                    for (i in 1..5) {
+                        move(i * stride - stride / 4)
+                        checkSelected(i)
+                    }
+                }
+                Thread.sleep(500)
+                ui {
+                    assertEquals(5 * stride, strip.scrollX + strip.scrollY)
+                    move(Int.MAX_VALUE / 2)
+                    checkSelected(tiles.childCount - 1)
+                    move(0)
+                    checkSelected(0)
+                    tile(3).performClick()
+                    checkSelected(3)
+
+                    // Drag without lifting. Selection must change before a tap or release.
+                    val now = android.os.SystemClock.uptimeMillis()
+                    fun touch(action: Int, delta: Float, time: Long) {
+                        val x = strip.width * .5f - if (vertical) 0f else delta
+                        val y = strip.height * .5f - if (vertical) delta else 0f
+                        val event = MotionEvent.obtain(now, now + time, action, x, y, 0)
+                        strip.dispatchTouchEvent(event)
+                        event.recycle()
+                    }
+                    touch(MotionEvent.ACTION_DOWN, 0f, 0)
+                    touch(MotionEvent.ACTION_MOVE, stride * .3f, 60)
+                    touch(MotionEvent.ACTION_MOVE, stride * 1.2f, 180)
+                    checkSelected(4)
+                    touch(MotionEvent.ACTION_CANCEL, stride * 1.2f, 280)
+                    a.layoutHud()
+                }
+                instrumentation.waitForIdleSync()
+                ui {
+                    assertEquals("Sunset", a.prefs.look.name)
+                    val row = (a.finder.parent as View).findViewWithTextTag("Skin").parent as View
+                    val restored = row.parent as View
+                    assertEquals(4 * stride, restored.scrollX + restored.scrollY)
+                }
+            }
+        } finally {
+            ui {
+                a.prefs.look = original
+                a.prefs.minimal = minimal
+                a.prefs.showFilms = show
+                a.finish()
+            }
+        }
+    }
+
     fun testScreens() {
         val ctx = instrumentation.targetContext
         val a =
@@ -117,10 +212,11 @@ class LayoutTest : InstrumentationTestCase() {
                 }
             }
         }
-        fun checkFrontal() {
+        fun checkFrontal(showExample: Boolean = false) {
             if (a.camera.lenses.none { it.front } || a.camera.lenses.none { !it.front }) return
             fun toggle() =
-                (a.finder.parent as View).findViewWithTextTag("Frontal") as android.widget.ToggleButton
+                (a.finder.parent as View).findViewWithTextTag("Frontal")
+                    as android.widget.ToggleButton
             ui {
                 assertFalse(toggle().isChecked)
                 assertTrue(toggle().isLongClickable)
@@ -141,6 +237,7 @@ class LayoutTest : InstrumentationTestCase() {
                 }
             }
             instrumentation.waitForIdleSync()
+            if (showExample) save("frontal", a.finder.parent as View)
             ui {
                 assertEquals("Frontal", toggle().text.toString())
                 assertTrue(toggle().width > 0)
@@ -157,12 +254,14 @@ class LayoutTest : InstrumentationTestCase() {
                 a.prefs.useDisplayFps()
                 a.prefs.look = STOCK.first()
                 a.prefs.timestamp = StampStyle()
+                a.prefs.histogram = false
                 a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 a.status(100, 10_000_000)
             }
             checkRecordLayout(false, false)
             save("main", a.finder.parent as View)
-            checkFrontal()
+            ui { (a.finder.parent as View).findViewWithTextTag("Skin").performClick() }
+            checkFrontal(showExample = true)
             checkRecordLayout(true, false)
             checkRecordLayout(false, true)
             save("minimal", a.finder.parent as View)
@@ -187,6 +286,7 @@ class LayoutTest : InstrumentationTestCase() {
             save("stamped", a.finder.parent as View)
             ui {
                 a.decoration = Season.HALLOWEEN
+                a.prefs.look = STOCK.first { it.name == "Sunset" }
                 a.layoutHud()
             }
             save("halloween", a.finder.parent as View)
@@ -201,6 +301,7 @@ class LayoutTest : InstrumentationTestCase() {
             save("standard", a.finder.parent as View)
             ui {
                 a.decoration = Season.NEW_YEAR
+                a.prefs.look = STOCK.first { it.name == "Vision 250D" }
                 a.layoutHud()
             }
             ui { a.settingsMenu() }
@@ -277,6 +378,7 @@ class LayoutTest : InstrumentationTestCase() {
             checkRecordLayout(true, false)
             save("stop", a.finder.parent as View)
             checkRecordLayout(false, true)
+            ui { a.prefs.look = STOCK.first() }
             checkRecordLayout(false, false)
         } finally {
             ui { a.finish() }
