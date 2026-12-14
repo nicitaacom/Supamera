@@ -2,7 +2,7 @@
 
 Supamera is a Kotlin camera app for Android 11 and newer. It uses Camera2, OpenGL ES 3, Android's video codecs and MediaStore. It has no ads, subscription, watermark or feedback button.
 
-[Portrait](docs/main.png) · [Landscape](docs/wide.png) · [Minimalist](docs/minimal.png) · [Settings](docs/settings.png) · [Video format](docs/format.png) · [SVG logo](art/Supamera.svg)
+[Portrait](docs/main.png) · [Landscape](docs/wide.png) · [Minimalist](docs/minimal.png) · [Settings](docs/settings.png) · [Video format](docs/format.png) · [Capture timer](docs/timer.png) · [SVG logo](art/Supamera.svg)
 
 [Frontal portrait](docs/frontal.png) · [Frontal landscape](docs/frontal-wide.png) · [Photo portrait](docs/photo.png) · [Photo landscape](docs/photo-wide.png) · [Recording portrait](docs/stop-portrait.png) · [Recording landscape](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
 

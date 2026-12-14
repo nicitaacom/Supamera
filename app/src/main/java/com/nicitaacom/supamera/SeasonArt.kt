@@ -92,11 +92,13 @@ fun View.decorate(theme: Season, part: Trim, seed: Int = 0) {
     foreground = foreground?.let { LayerDrawable(arrayOf(art, it)) } ?: art
 }
 
-fun Context.panel(theme: Season): Drawable =
-    when (theme) {
-        Season.STANDARD -> round(PANEL, 24, 0x23ffffff)
-        Season.NEW_YEAR -> round(0xff102323.toInt(), 22, 0xff49656b.toInt())
-        Season.HALLOWEEN -> round(0xff21130e.toInt(), 17, 0xffb05a20.toInt())
+internal data class SheetStyle(val fill: Int, val radius: Int, val edge: Int)
+
+internal fun Season.sheetStyle() =
+    when (this) {
+        Season.STANDARD -> SheetStyle(PANEL, 24, 0x23ffffff)
+        Season.NEW_YEAR -> SheetStyle(0xff102323.toInt(), 22, 0xff65899a.toInt())
+        Season.HALLOWEEN -> SheetStyle(0xff21130e.toInt(), 17, 0xffdb752e.toInt())
     }
 
 fun Season.surface() =
@@ -176,7 +178,7 @@ internal class SeasonalPainter(val c: Canvas, val w: Float, val h: Float, val se
         when (part) {
             Trim.DECK,
             Trim.RAIL,
-            Trim.HEADING -> scene(winter, part)
+            Trim.HEADING -> scene(theme, part)
             Trim.TOP -> if (winter) garland() else vines()
             Trim.SHUTTER -> if (winter) snowShutter()
             Trim.THUMB -> {

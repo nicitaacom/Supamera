@@ -4,16 +4,18 @@ import android.graphics.Path
 import android.graphics.RectF
 import kotlin.math.*
 
-internal fun SeasonalPainter.scene(winter: Boolean, part: Trim) {
+internal fun SeasonalPainter.scene(theme: Season, part: Trim) {
+    val winter = theme == Season.NEW_YEAR
     val rail = part == Trim.RAIL
     val heading = part == Trim.HEADING
-    val radius = if (winter) 22f else 17f
-    if (heading)
+    if (heading) {
+        val radius = theme.sheetStyle().radius.toFloat()
         c.clipPath(
             Path().apply {
                 addRoundRect(RectF(0f, 0f, w, h + radius), radius, radius, Path.Direction.CW)
             }
         )
+    }
     if (winter && !heading) {
         winterControls(rail)
         return
@@ -93,7 +95,6 @@ internal fun SeasonalPainter.scene(winter: Boolean, part: Trim) {
             fadeLeft(0xff3e1a09)
             web(4f, 3f, 29f)
             candle(w - 78, h - 6)
-            line(0f, h - 1, w, h - 1, 0xffeb7926, 1.7f)
         } else {
             if (!rail) box(w * .5f - 78, 4f, w * .5f + 78, 42f, 0xe723120b, 11f)
             web(0f, 0f, 35f)

@@ -227,6 +227,80 @@ class LayoutTest : InstrumentationTestCase() {
         }
     }
 
+    fun testHeaderBorders() {
+        val ctx = instrumentation.targetContext
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val field =
+            MainActivity::class.java.getDeclaredField("panelNow").apply { isAccessible = true }
+        val menus =
+            listOf<() -> Unit>({ a.settingsMenu() }, { a.formatMenu(true) }, { a.timerMenu() })
+        try {
+            for (orientation in
+                listOf(
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                )) {
+                ui { a.requestedOrientation = orientation }
+                Thread.sleep(600)
+                for (theme in Season.entries) {
+                    for (show in menus) {
+                        ui {
+                            a.decoration = theme
+                            show()
+                        }
+                        Thread.sleep(230)
+                        instrumentation.waitForIdleSync()
+                        ui {
+                            val sheet = field.get(a) as Sheet
+                            try {
+                                val scroll = sheet.body.parent as View
+                                scroll.scrollTo(0, a.dp(45))
+                                val panel = scroll.parent as View
+                                val style = theme.sheetStyle()
+                                val w = panel.width
+                                val y = scroll.top
+                                val image =
+                                    Bitmap.createBitmap(w, y + a.dp(3), Bitmap.Config.ARGB_8888)
+                                panel.draw(Canvas(image))
+                                val margin = a.dp(style.radius + 2)
+                                val stroke = a.dp(1)
+                                val edge = image.getPixel(w / 2, 0)
+                                val message = "${sheet.title} $theme ${w}x$y"
+                                assertTrue(message, edge != style.fill)
+                                if (theme != Season.STANDARD)
+                                    assertEquals(message, style.edge, edge)
+                                assertEquals(message, 0, Color.alpha(image.getPixel(0, 0)))
+                                for (x in margin until w - margin) assertEquals(
+                                    message,
+                                    edge,
+                                    image.getPixel(x, 0),
+                                )
+                                for (x in stroke until w - stroke) assertEquals(
+                                    message,
+                                    edge,
+                                    image.getPixel(x, y - 1),
+                                )
+                                for (row in margin until y + stroke) {
+                                    if (row in y - stroke until y) continue
+                                    assertEquals(message, edge, image.getPixel(0, row))
+                                    assertEquals(message, edge, image.getPixel(w - 1, row))
+                                }
+                                image.recycle()
+                            } finally {
+                                sheet.dismiss()
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            ui { a.finish() }
+        }
+    }
+
     fun testScreens() {
         val ctx = instrumentation.targetContext
         val a =
@@ -445,7 +519,13 @@ class LayoutTest : InstrumentationTestCase() {
                 a.prefs.look = STOCK.first { it.name == "Vision 250D" }
                 a.layoutHud()
             }
-            ui { a.settingsMenu() }
+            ui { a.timerMenu() }
+            val timer = field.get(a) as Sheet
+            save("timer", timer.window!!.decorView)
+            ui {
+                timer.dismiss()
+                a.settingsMenu()
+            }
             val settings = field.get(a) as Sheet
             save("settings", settings.window!!.decorView)
             ui {

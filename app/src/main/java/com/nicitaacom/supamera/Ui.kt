@@ -394,7 +394,11 @@ class Sheet(
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         val frame = host.row(true)
-        frame.background = host.panel(season)
+        val style = season.sheetStyle()
+        frame.background = host.round(style.fill, style.radius)
+        // Paint one continuous outline above both the illustration and the scroll area.
+        frame.foreground = host.round(Color.TRANSPARENT, style.radius, style.edge)
+        frame.clipToOutline = true
         val holiday = season != Season.STANDARD
         if (!holiday) {
             val grip = View(host).apply { background = host.round(0x55ffffff, 4) }
@@ -404,6 +408,11 @@ class Sheet(
             host.row().apply {
                 pad(16, 0)
                 if (holiday) background = host.trim(season, Trim.HEADING, title.hashCode())
+                foreground =
+                    LayerDrawable(arrayOf(ColorDrawable(style.edge))).apply {
+                        setLayerHeight(0, host.dp(1))
+                        setLayerGravity(0, Gravity.FILL_HORIZONTAL or Gravity.BOTTOM)
+                    }
             }
         titleView.maxLines = 2
         titleView.ellipsize = android.text.TextUtils.TruncateAt.END
