@@ -1,5 +1,8 @@
 package com.nicitaacom.supamera
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.StateListAnimator
 import android.app.*
 import android.content.*
 import android.content.res.ColorStateList
@@ -7,6 +10,7 @@ import android.graphics.*
 import android.graphics.drawable.*
 import android.text.InputType
 import android.view.*
+import android.view.animation.OvershootInterpolator
 import android.widget.*
 import kotlin.math.*
 
@@ -335,6 +339,20 @@ class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
     }
 }
 
+private fun photoButtonPress(button: View): StateListAnimator {
+    fun scale(to: Float, ms: Long) =
+        ObjectAnimator.ofPropertyValuesHolder(
+                button,
+                PropertyValuesHolder.ofFloat(View.SCALE_X, to),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, to),
+            )
+            .apply { duration = ms }
+    return StateListAnimator().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), scale(.93f, 55))
+        addState(intArrayOf(), scale(1f, 160).apply { interpolator = OvershootInterpolator() })
+    }
+}
+
 fun Context.captureButton(video: Boolean, recording: Boolean, click: () -> Unit): View {
     val button = row()
     button.background =
@@ -348,6 +366,7 @@ fun Context.captureButton(video: Boolean, recording: Boolean, click: () -> Unit)
             View(this).apply { background = if (recording) round(WHITE, 2) else round(RED, 7) }
         button.add(indicator, 12, 12)
     } else {
+        button.stateListAnimator = photoButtonPress(button)
         button.add(
             ImageView(this).apply {
                 setImageResource(R.drawable.shoot)

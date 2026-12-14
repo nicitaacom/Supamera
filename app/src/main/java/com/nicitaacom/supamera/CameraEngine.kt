@@ -34,6 +34,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
 
         fun movie(file: File, route: Route)
 
+        fun shutter() {}
+
         fun photo(jpeg: ByteArray, raw: File?)
     }
 
@@ -79,6 +81,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     private var generation = 0
     private var focusToken = 0
     private var captureToken = 0
+    private var shutterToken = 0
     private var photoRotation = 0
     private var pendingJpeg: ByteArray? = null
     private var pendingRaw: Image? = null
@@ -719,6 +722,15 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 session!!.capture(
                     request(true).build(),
                     object : CameraCaptureSession.CaptureCallback() {
+                        override fun onCaptureStarted(
+                            s: CameraCaptureSession,
+                            r: Rq,
+                            timestamp: Long,
+                            frameNumber: Long,
+                        ) {
+                            if (token == captureToken && s === session && still) notifyShutter()
+                        }
+
                         override fun onCaptureCompleted(
                             s: CameraCaptureSession,
                             r: Rq,
@@ -762,10 +774,18 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         }
     }
 
+    private fun notifyShutter() {
+        if (shutterToken == captureToken) return
+        shutterToken = captureToken
+        ui.post { listener.shutter() }
+    }
+
     private fun deliverPhoto(timeout: Boolean = false) {
         val bytes = pendingJpeg ?: return
         if (!still || (!timeout && raw != null && (pendingRaw == null || photoResult == null)))
             return
+        // The JPEG reader and capture callbacks can reach the camera thread in either order.
+        notifyShutter()
         still = false
         pendingJpeg = null
         val result = photoResult

@@ -16,6 +16,47 @@ import java.io.File
 class LayoutTest : InstrumentationTestCase() {
     private fun ui(f: () -> Unit) = instrumentation.cameraUi(f)
 
+    fun testPhotoShutter() = ui {
+        val ctx = instrumentation.targetContext
+        val shoot = ctx.captureButton(false, false) {}
+        shoot.isPressed = true
+        shoot.jumpDrawablesToCurrentState()
+        assertTrue(shoot.scaleX < 1f)
+        assertEquals(shoot.scaleX, shoot.scaleY, .001f)
+        shoot.isPressed = false
+        shoot.jumpDrawablesToCurrentState()
+        assertEquals(1f, shoot.scaleX, .001f)
+        assertEquals(1f, shoot.scaleY, .001f)
+        for (recording in listOf(false, true)) {
+            val video = ctx.captureButton(true, recording) {}
+            assertNull(video.stateListAnimator)
+        }
+
+        val iris = ShutterIris()
+        for ((w, h) in listOf(240 to 320, 320 to 240)) {
+            val frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(frame)
+                fun checkFrame(ms: Int, cornerCovered: Boolean, centerCovered: Boolean) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    val t = ms.toFloat() / ShutterIris.DURATION_MS
+                    iris.draw(canvas, w.toFloat(), h.toFloat(), 1f, Color.CYAN, t)
+                    fun covered(x: Int, y: Int) = Color.alpha(frame.getPixel(x, y)) > 220
+                    assertEquals(cornerCovered, covered(1, 1))
+                    assertEquals(cornerCovered, covered(w - 2, h - 2))
+                    assertEquals(centerCovered, covered(w / 2, h / 2))
+                }
+                checkFrame(0, false, false)
+                checkFrame(48, true, false)
+                checkFrame(90, true, true)
+                checkFrame(160, true, false)
+                checkFrame(240, false, false)
+            } finally {
+                frame.recycle()
+            }
+        }
+    }
+
     fun testCancelAndRestartTimer() {
         val ctx = instrumentation.targetContext
         val a =

@@ -39,6 +39,10 @@ class SensorTest : InstrumentationTestCase(), CameraEngine.Listener {
         events.offer("saved")
     }
 
+    override fun shutter() {
+        events.offer("shutter")
+    }
+
     override fun photo(jpeg: ByteArray, raw: File?) {
         image = jpeg
         bytes = jpeg.size
@@ -210,6 +214,7 @@ class SensorTest : InstrumentationTestCase(), CameraEngine.Listener {
                 expect("ready")
                 Thread.sleep(450)
                 engine.take(90)
+                expect("shutter")
                 expect("photo")
                 report("Photo bytes $bytes")
                 assertTrue(bytes > 1000)

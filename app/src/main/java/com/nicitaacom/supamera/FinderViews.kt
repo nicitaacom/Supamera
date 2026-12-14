@@ -1,8 +1,10 @@
 package com.nicitaacom.supamera
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
 import android.view.*
+import android.view.animation.LinearInterpolator
 import kotlin.math.*
 
 class StockTile(ctx: Context, val stock: Look, val accent: Int) : View(ctx) {
@@ -142,6 +144,27 @@ class FinderOverlay(ctx: Context) : View(ctx) {
     var focusX = -1f
     var focusY = -1f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iris = ShutterIris()
+    private val shutter =
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ShutterIris.DURATION_MS
+            interpolator = LinearInterpolator()
+            addUpdateListener { invalidate() }
+        }
+
+    fun snap() {
+        stopShutter()
+        if (ValueAnimator.areAnimatorsEnabled()) shutter.start()
+    }
+
+    fun stopShutter() {
+        if (shutter.isStarted) shutter.end()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopShutter()
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -199,6 +222,7 @@ class FinderOverlay(ctx: Context) : View(ctx) {
             }
             c.restore()
         }
+        if (shutter.isRunning) iris.draw(c, w, h, d, accent, shutter.animatedFraction)
     }
 }
 

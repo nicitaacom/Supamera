@@ -348,6 +348,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
 
     override fun onPause() {
         active = false
+        if (::overlay.isInitialized) overlay.stopShutter()
         RenderService.pacing.reset()
         if (::camera.isInitialized) {
             prepared = false
@@ -492,6 +493,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     fun mode(v: Boolean) {
         if (v == video || recording || pending) return
         cancelCountdown()
+        overlay.stopShutter()
         main.removeCallbacks(resetFocus)
         overlay.focusX = -1f
         controls = controls.copy(video = v, flash = 0, locked = false, tapX = -1f, tapY = -1f)
@@ -887,6 +889,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
     }
 
+    override fun shutter() {
+        if (active && pending && !video) overlay.snap()
+    }
+
     override fun photo(jpeg: ByteArray, raw: File?) {
         val g = savedGrade ?: grade()
         val dest =
@@ -937,10 +943,6 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                         if (result.isFailure)
                             toast("Could not save photo. Check available storage.")
                         else if (!rawSaved) toast("JPEG saved. RAW export failed.")
-                        else {
-                            finder.alpha = .55f
-                            finder.animate().alpha(1f).setDuration(140).start()
-                        }
                     }
                 }
             }
