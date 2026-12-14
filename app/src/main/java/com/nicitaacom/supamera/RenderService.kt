@@ -114,21 +114,34 @@ data class RenderTask(
 class RenderService : Service() {
     companion object {
         private const val CHANNEL = "render"
+        private const val RECORD = "render_record"
         private val main = Handler(Looper.getMainLooper())
         @Volatile var message = ""
         @Volatile var busy = false
         @Volatile var capturing = false
         var notifyUi: ((String, Boolean) -> Unit)? = null
 
-        fun pending(c: Context) =
-            c.filesDir
-                .listFiles { f -> f.name.endsWith(".mp4.job") }
-                .orEmpty()
-                .sortedBy { it.lastModified() }
+        fun pending(c: Context) = records(c.filesDir)
+
+        // A new take should never restart a failed export ahead of it. Explicit
+        // retry, startup recovery and service redelivery still drain the queue.
+        internal fun records(directory: File, requested: String? = null): List<File> {
+            if (requested == null)
+                return directory
+                    .listFiles { f -> f.name.endsWith(".mp4.job") }
+                    .orEmpty()
+                    .sortedBy { it.lastModified() }
+            if (!requested.endsWith(".mp4.job") || File(requested).name != requested)
+                return emptyList()
+            val file = File(directory, requested)
+            return if (file.isFile) listOf(file) else emptyList()
+        }
 
         fun enqueue(ctx: Context, task: RenderTask? = null) {
             task?.persist()
-            ctx.startForegroundService(Intent(ctx, RenderService::class.java))
+            val start = Intent(ctx, RenderService::class.java)
+            if (task != null) start.putExtra(RECORD, task.record.name)
+            ctx.startForegroundService(start)
         }
     }
 
@@ -170,8 +183,13 @@ class RenderService : Service() {
         val type =
             if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
             else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        startForeground(97, notification("Preparing video"), type)
-        for (f in pending(this)) {
+        if (queued.isEmpty()) {
+            message = "Preparing video"
+            startForeground(97, notification(message), type)
+        }
+        val requested =
+            if (flags and START_FLAG_REDELIVERY != 0) null else intent?.getStringExtra(RECORD)
+        for (f in records(filesDir, requested)) {
             if (!queued.add(f.path)) continue
             worker.execute {
                 try {

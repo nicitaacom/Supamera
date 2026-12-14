@@ -216,6 +216,27 @@ class RenderTest : InstrumentationTestCase() {
         src.recycle()
     }
 
+    fun testNewTakeSkipsOldRetries() {
+        val directory = File(ctx.cacheDir, "jobs-${System.nanoTime()}")
+        assertTrue(directory.mkdir())
+        val failed = File(directory, "failed.mp4.job")
+        val fresh = File(directory, "new.mp4.job")
+        try {
+            assertTrue(failed.createNewFile())
+            assertTrue(fresh.createNewFile())
+            assertEquals(listOf(fresh), RenderService.records(directory, fresh.name))
+            assertEquals(setOf(failed, fresh), RenderService.records(directory).toSet())
+            assertTrue(RenderService.records(directory, "../other.mp4.job").isEmpty())
+            assertTrue(fresh.delete())
+            assertTrue(RenderService.records(directory, fresh.name).isEmpty())
+            assertEquals(listOf(failed), RenderService.records(directory))
+        } finally {
+            fresh.delete()
+            failed.delete()
+            directory.delete()
+        }
+    }
+
     fun testInterruptedExport() {
         val library = Library(ctx)
         val src = File.createTempFile("pattern", ".mp4", ctx.cacheDir)
