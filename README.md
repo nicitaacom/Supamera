@@ -4,16 +4,36 @@ Supamera is a Kotlin camera app for Android 11 and newer. It uses Camera2, OpenG
 
 [Portrait](docs/main.png) · [Landscape](docs/wide.png) · [Minimalist](docs/minimal.png) · [Settings](docs/settings.png) · [Video format](docs/format.png) · [SVG logo](art/Supamera.svg)
 
-These layout previews show the Life look with a synthetic landscape on the SHARK 9. The release opens the live camera. Version 1.0.3 uses Natural by default and preserves manually saved looks. Natural keeps the camera’s color balance when adjusting exposure. Both focus peaking and exposure stripes are monochrome. Supamera follows the phone's orientation even when system auto-rotate is off. Recording fixes the orientation at the moment you press REC.
+[Frontal](docs/frontal.png) · [Photo](docs/photo-wide.png) · [Recording](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
+
+[Winter portrait](docs/stamped.png) · [Winter landscape](docs/stamp-wide.png) · [Halloween portrait](docs/halloween.png) · [Halloween landscape](docs/halloween-wide.png) · [Halloween settings](docs/halloween-sheet.png)
+
+These layout previews use a synthetic landscape on the SHARK 9. The app opens the live camera. Supamera uses Natural by default and preserves saved looks. Natural keeps the camera’s color balance when adjusting exposure. Supamera follows the phone's orientation even when system auto-rotate is off. Recording fixes the orientation at the moment you press REC.
 
 ## Quick start
 
 1. Open Supamera. It starts in **Video** with the Natural look, 1080p output at the screen’s highest refresh rate for its current resolution (up to 240 fps), automatic codec selection and balanced compression.
-2. Tap a subject to focus and meter. Hold to lock focus and exposure. Use the padlock to release. Pinch or drag the zoom rail.
-3. Choose a film thumbnail. Try Food for a warm meal, Skin for portraits or Sunset for evening light. Tap the selected look or sliders to adjust the image. Save a custom profile for a recurring scene. For neutral color, select Natural and set AWB → Light source to Automatic. If you have edited Natural, tap its thumbnail again and choose **Reset look**.
+2. Tap **Frontal** to switch cameras. The toggle fills with your accent color when the front camera is active. Hold it to choose a lens. Tap a subject to focus and meter. Hold on the subject to lock focus and exposure. Use the padlock to release. Pinch or drag the zoom rail.
+3. Scroll the thumbnails horizontally in portrait or vertically in landscape. The look nearest the center applies immediately and stays selected for capture. You can also tap a thumbnail. Try Food for a warm meal, Skin for portraits or Sunset for evening light. Tap the active look to adjust it or save a profile. For neutral color, select Natural and set AWB → Light source to Automatic. To undo edits to Natural, tap its thumbnail again and choose **Reset look**.
 4. Tap the rectangular **REC** button with the red dot in the bottom right. The same button becomes **STOP**. Pause and resume sit immediately to its left. The look is locked for the take. Keep Supamera in front while filming. Leaving capture stops the take.
 5. The finished recording renders in the background. The gallery shows saved media and can retry interrupted renders. The temporary source is private and is removed after a successful save. Supamera writes one finished video directly to a hidden gallery entry, verifies it, then publishes it. Recording stops early if the estimated export would use up the remaining space. Keep room for the original and the finished file.
 6. Choose **Photo** to take a full-resolution picture. The white shutter is in the same corner. Use the timer icon for delayed captures and three-photo bursts. The gallery can import selected files, apply a look, adjust color, center crop and trim clips. Edits save a copy.
+
+## Frame rate and preview
+
+**Video format → Frame rate → Auto** reads the screen’s supported modes. A 90 Hz display starts with a 90 fps target and a 240 Hz display starts with a 240 fps target. A manual selection takes precedence until you choose Auto again. Check **Capture target** and **Saved video** for the sensor rate and the output the phone can produce together with the selected resolution and codec.
+
+The camera uses a fast repeating request in both modes. A full-size photo can still use a longer exposure. The viewfinder estimates camera movement from the original brightness before grain or VHS effects. The GPU shifts the whole image together between exposures to keep straight edges from bending. Independently moving subjects can still show ghosting. The app requests the faster screen mode only while visible. Android can reduce the rate for power or temperature.
+
+The video renderer works from the original camera timestamps. It creates intermediate images when the output rate is higher and samples fewer images when the output rate is lower. The video keeps its normal speed and audio timing. A 90 Hz screen can only show up to 90 updates per second at normal speed. Use slower playback to inspect 120 or 240 fps output. These frames estimate motion between exposures, so they cannot reveal detail the sensor missed.
+
+## Timestamp and guides
+
+Tap **Stamp** above the bottom-right capture button, or open **Settings → Timestamp**. Stamping starts off. Enable **Stamp photos and videos** and choose a swatch or a six-digit hex color, a date pattern, one of five fonts, and a size from 16 to 84 px at 1080p. Size scales with the short edge of the picture. The viewfinder moves the preview above controls. The final stamp sits in the lower-right corner of the JPEG or video. RAW files stay untouched.
+
+Try `DD.MM.YYYY HH:mm:ss`, `YYYY-MM-DD` or `DD MMM YY hh:mm AP`. Each take keeps its capture time, time zone and style even if you change the settings before rendering finishes. The clock advances during recording and skips the time spent paused.
+
+Focus peaking appears only while the Focus panel is open. Exposure stripes appear only in the ISO, Shutter and Exposure panels. These guides are optional. Noise reduction also smooths low-contrast patches in the shadows, with less smoothing across bright edges.
 
 ## Set it up
 
@@ -35,21 +55,24 @@ The connected Blackview SHARK 9 reported Android 14. The app targets the main re
 
 | Check | Result |
 | --- | --- |
-| Recording preview with frame-rate priority | In short Natural tests the viewfinder and camera both reached 30 fps at 1080p and 720p. The longest gap across REC was 51 ms at 1080p and 50 ms at 720p. |
+| Photo and video preview | The native Photo feed rose from 10 to 30 fps. In a short 90 Hz test the interpolated preview reached 87.0 updates/s in Photo and 89.3 in Video with City. Recording with Food, a timestamp and a histogram averaged 87.0 updates/s. The longest gap during that recording was 22 ms. |
+| Panning past a light | In a synthetic 640 × 360 pan, the largest sideways bend of a vertical light fell from 6.89 to 0.09 pixels with Vision 250D, 7.19 to 0.10 with Vision 500T and 7.82 to 1.00 with VHS '89. VHS keeps its intentional tape jitter. |
+| Bright edges and noise | A synthetic blue scene with a white strip had zero black edge pixels. Dark-patch noise fell from 6.15 to 3.54 levels. A white plate test found zero pixels more than two levels brighter than the plate in the preview and upscaled image. |
+| Stamp | Decoded JPEG and four rotated 60 fps videos matched the upright bottom-right text. Tests covered a midnight rollover, pause and restored render job. A private 1080p take yielded 276 frames at 90 fps with a 13.1 ms difference between track ends. |
 | Live orientation | On-device tests forced all four Android display directions, including switching directly between landscape directions. The rear camera already applies a quarter turn to its preview texture. The app preserves its crop and applies orientation once. |
 | Saved orientation | Four private rear camera test clips decoded to 1080 × 1920 in both portrait directions and 1920 × 1080 in both landscape directions, at 60 fps. Low scene contrast prevented direct content comparison. |
 | Preview color chart | Four directions with mirroring both on and off preserved corner order, square proportions and neutral RGB values. The chart showed zero tinted guide pixels over neutral patches with both guides enabled. This test isolates rendering from sensor white balance. |
 | Ordinary and advertised 120 fps rear sessions | Both returned about 30 distinct camera timestamps per second in short tests |
-| Rear camera and microphone | A 1080p recording with one pause rendered 128 frames in 2.133 seconds. A two-pause recording rendered 191 frames in 3.183 seconds. Audio and video end times differed by 8.4 ms and 9 ms respectively. |
+| Rear camera and microphone | A 1080p recording with one pause rendered 128 frames in 2.133 seconds. A two-pause recording rendered 191 frames in 3.183 seconds. The one-pause test had a 12.9 ms difference between track ends on the latest run. |
 | Full-size portrait photo | 3072 × 4080 after applying the grade |
-| Synthetic motion | Verified moving intermediate positions at 720p60, 720p120, 1080p120, 1440p60 and 2160p30 using H.265 |
-| Background rendering | A synthetic export paused during a new 1080p take with the Food look. The viewfinder averaged 30 fps during recording and the export resumed and finished at 60 fps. A separate synthetic trimmed clip saved through MediaStore and appeared in the gallery. |
+| Synthetic motion | A moving shape at 30 fps produced 24, 30, 90, 120 and 240 fps exports. At 240 fps, the first source interval had seven distinct intermediate positions. Checked H.264 and H.265 at 720p240 and 1080p240, plus H.265 at 1440p60 and 2160p30. |
+| Background rendering | A synthetic export paused during a new 1080p take with the Food look. The sensor delivered 30 fps during recording and the export resumed and finished at 60 fps. A separate synthetic trimmed clip saved through MediaStore and appeared in the gallery. |
 | Recovery | A deliberately interrupted synthetic export retried successfully, leaving one finished video and zero unfinished entries. Retrying after publication reused the saved video. |
 | Camera lifecycle | Leaving during REC stopped the take. Returning, switching to photo and back, and rebuilding a failed viewfinder all passed. |
 | Filenames | Five synthetic photos with the same base name verified counter suffixes, a custom prefix, and newest-first ordering. |
-| UI | Verified the same lower-right REC and STOP bounds in portrait and landscape, plus REC placement in minimalist mode |
+| UI | Verified lower-right REC and STOP placement, Frontal with all seven accents and look selection during drags in both orientations. The layout tests use a synthetic background. |
 
-The phone advertises 120 fps in a special camera mode. On this model that mode reduced the viewfinder to 7.6 fps while recording only 30 fps. Both priorities now use a regular session on the SHARK 9. Supamera prepares the recording stream while the viewfinder starts, sends frames to it only after REC, and pauses background video processing during a new take. The renderer uses the real timestamps to estimate motion and create intermediate frames. Fast edges and occlusions may show artifacts. Upscaling cannot restore missing optical detail. The tested encoder tops out at 120 fps for 720p and 1080p, 60 fps for 1440p, and 30 fps for 4K. The 240 fps option requires an encoder that advertises support.
+The phone advertises 120 fps in a special camera mode. On this model that mode reduced the viewfinder to 7.6 fps while recording only 30 fps. Both priorities now use a regular session on the SHARK 9. Supamera prepares the recording stream while the viewfinder starts, sends frames to it only after REC, and pauses background video processing during a new take. The renderer uses the real timestamps to estimate motion and create intermediate frames. Fast edges and occlusions may show artifacts. Upscaling cannot restore missing optical detail. The SHARK 9 advertises 120 fps encoding at 720p and 1080p. An offline rendering test confirmed that both codecs could also save 240 frames in a one-second file at those resolutions. Playback may drop frames. Higher resolution options on this device are limited to 60 fps at 1440p and 30 fps at 4K.
 
 Export starts at the first picture and shifts both tracks together. On the SHARK 9 Supamera remembers each pause so it can remove extra gaps in video timestamps at resume. Uninterrupted takes and imported videos keep their original timeline. The timing tests measured track endpoints only. Long thermal runs, lip sync, other phones, every lens and the optional paid API have not been verified. RAW, HDR and optical controls depend on what each camera exposes.
 
