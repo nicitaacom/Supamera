@@ -70,6 +70,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     private var opts = Controls()
     private var iso = 100
     private var ns = 10_000_000L
+    private var heldIso = 0
+    private var heldNs = 0L
     private var lastStatus = 0L
     private var epoch = 0
     private var opening: Int? = null
@@ -552,7 +554,10 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 val range = if (o.video) lens.videoRate else lens.photoRate
                 if (range != null) set(Rq.CONTROL_AE_TARGET_FPS_RANGE, range)
             }
-            val manual = lens.manual && (o.iso > 0 || o.shutter > 0)
+            // On the SHARK 9 CONTROL_AE_LOCK can replace a 30 ms exposure with
+            // 90 ms even with a fixed 30 fps target. Hold the measured values.
+            val hold = o.locked && lens.useMeasuredExposureLock && heldNs > 0L
+            val manual = hold || lens.manual && (o.iso > 0 || o.shutter > 0)
             if (!manual && !o.video && prefs.hdr && lens.hdr) {
                 set(Rq.CONTROL_MODE, Rq.CONTROL_MODE_USE_SCENE_MODE)
                 set(Rq.CONTROL_SCENE_MODE, Rq.CONTROL_SCENE_MODE_HDR)
@@ -563,8 +568,9 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 val limit =
                     if (photo) 200_000_000L
                     else 1_000_000_000L / (format?.fps ?: previewRate?.upper ?: 30)
-                val exp = if (o.shutter > 0) 1_000_000_000L / o.shutter else ns
-                val chosenIso = o.iso.takeIf { it > 0 } ?: iso
+                val exp =
+                    if (o.shutter > 0) 1_000_000_000L / o.shutter else if (hold) heldNs else ns
+                val chosenIso = o.iso.takeIf { it > 0 } ?: if (hold) heldIso else iso
                 // Compensate for a short live preview of a longer manual photo exposure.
                 val previewIso =
                     if (!o.video && !photo && exp > limit)
@@ -597,8 +603,11 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 set(
                     Rq.CONTROL_AF_MODE,
                     when {
-                        (o.tapX >= 0 || o.locked) && 1 in lens.af -> 1
+                        // A lock freezes continuous AF in place. Only selecting
+                        // a subject needs a new one-shot focus scan.
+                        o.tapX >= 0 && Rq.CONTROL_AF_MODE_AUTO in lens.af -> Rq.CONTROL_AF_MODE_AUTO
                         af in lens.af -> af
+                        Rq.CONTROL_AF_MODE_AUTO in lens.af -> Rq.CONTROL_AF_MODE_AUTO
                         else -> lens.af.last()
                     },
                 )
@@ -646,6 +655,10 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             if (change != null) return@post
             val previous = opts
             val wasLocked = previous.locked
+            if (next.locked && !wasLocked && lens.useMeasuredExposureLock) {
+                heldNs = ns
+                heldIso = iso
+            }
             opts = next
             if (session == null || device == null) return@post
             try {
@@ -655,9 +668,17 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 }
                 if (trigger || wasLocked != next.locked) {
                     val token = ++focusToken
-                    if (1 in lens.af && next.focus < 0) {
+                    if (
+                        Rq.CONTROL_AF_MODE_AUTO in lens.af &&
+                            next.focus < 0 &&
+                            (trigger || !next.locked || next.tapX < 0)
+                    ) {
                         val b = request()
-                        b.set(Rq.CONTROL_AF_TRIGGER, if (trigger || next.locked) 1 else 2)
+                        b.set(
+                            Rq.CONTROL_AF_TRIGGER,
+                            if (trigger || next.locked) Rq.CONTROL_AF_TRIGGER_START
+                            else Rq.CONTROL_AF_TRIGGER_CANCEL,
+                        )
                         session?.capture(b.build(), null, h)
                     }
                     if (trigger)

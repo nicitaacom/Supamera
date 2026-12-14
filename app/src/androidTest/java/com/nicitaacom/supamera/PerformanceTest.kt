@@ -20,7 +20,7 @@ class PerformanceTest : InstrumentationTestCase() {
     private fun report(s: String) =
         instrumentation.sendStatus(0, Bundle().apply { putString("report", s) })
 
-    private fun ui(f: () -> Unit) = instrumentation.runOnMainSync(f)
+    private fun ui(f: () -> Unit) = instrumentation.cameraUi(f)
 
     private fun now() = SystemClock.elapsedRealtimeNanos() / 1_000_000L
 
@@ -256,6 +256,106 @@ class PerformanceTest : InstrumentationTestCase() {
             assertTrue((field.get(a) as Preview).active)
             report("Rebuilt a failed preview without relaunching the activity")
         } finally {
+            ui { a.finish() }
+            a.clip?.delete()
+        }
+    }
+
+    fun testFocusLockCadence() {
+        val ctx = instrumentation.targetContext
+        Settings(ctx).apply {
+            startup = "Photo"
+            height = 1080
+            useDisplayFps()
+            minimal = false
+            lockTools = true
+            look = STOCK.first()
+        }
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, PerformanceFixture::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as PerformanceFixture
+        fun expect(event: String) {
+            assertEquals(a.lastWarning, event, a.events.poll(8, TimeUnit.SECONDS))
+        }
+        val presented = mutableListOf<Long>()
+        val input = mutableListOf<Long>()
+        val refresh = mutableSetOf<Int>()
+        fun sample(name: String, lock: Boolean? = null) {
+            ui {
+                presented.clear()
+                input.clear()
+                refresh.clear()
+            }
+            val start = now()
+            if (lock != null) {
+                instrumentation.cameraTap(a, "Lock focus and exposure")
+                ui { assertEquals(lock, a.controls.locked) }
+            }
+            Thread.sleep((start + 2400 - now()).coerceAtLeast(0))
+            ui {
+                report("$name display $refresh Hz, shutter ${a.liveNs} ns")
+                rates("$name screen", presented)
+                rates("$name camera", input)
+                if (a.lens.useMeasuredExposureLock) {
+                    // The lock used to force a 90 ms shutter in dark scenes.
+                    assertTrue("$name prolonged exposure", a.liveNs in 1..34_000_000L)
+                    assertTrue("$name camera slowed down", input.size >= 58)
+                    assertTrue("$name preview below 30 fps", presented.size >= 72)
+                }
+            }
+        }
+        var capturing = false
+        try {
+            expect("ready")
+            ui {
+                val feed =
+                    MainActivity::class
+                        .java
+                        .getDeclaredField("cameraSurface")
+                        .apply { isAccessible = true }
+                        .get(a) as SurfaceTexture
+                val old = a.finder.surfaceTextureListener!!
+                a.finder.surfaceTextureListener =
+                    object : TextureView.SurfaceTextureListener by old {
+                        override fun onSurfaceTextureUpdated(s: SurfaceTexture) {
+                            presented.add(now())
+                            val timestamp = feed.timestamp / 1_000_000L
+                            if (timestamp != input.lastOrNull()) input.add(timestamp)
+                            refresh.add(a.display!!.refreshRate.roundToInt())
+                            old.onSurfaceTextureUpdated(s)
+                        }
+                    }
+                report("AF ${a.lens.af.toList()} range ${a.lens.videoRate} manual ${a.lens.manual}")
+            }
+            Thread.sleep(1000)
+            sample("Photo lock", true)
+            sample("Photo release", false)
+            ui { a.mode(true) }
+            expect("ready")
+            Thread.sleep(900)
+            sample("Video")
+            sample("Video lock", true)
+            sample("Video release", false)
+            instrumentation.cameraTap(a, "Record")
+            capturing = true
+            expect("started")
+            Thread.sleep(600)
+            sample("REC lock", true)
+            sample("REC release", false)
+            instrumentation.cameraTap(a, "Stop recording")
+            expect("saved")
+            capturing = false
+            val clip = checkNotNull(a.clip)
+            val result = measure(clip)
+            report("Capture $result")
+            if (a.lens.useMeasuredExposureLock) assertTrue(result.rate >= 28)
+        } finally {
+            a.prefs.startup = "Video"
+            if (capturing && a.clip == null) {
+                a.camera.stop()
+                a.events.poll(3, TimeUnit.SECONDS)
+            }
             ui { a.finish() }
             a.clip?.delete()
         }

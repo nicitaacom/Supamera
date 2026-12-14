@@ -56,11 +56,12 @@ data class Route(
     val resumesUs: List<Long> = emptyList(),
 )
 
+private val shark9 = Build.MODEL.equals("SHARK 9", true)
+
 // Both 720p and 1080p constrained sessions on the SHARK 9 measured 30 fps in
 // the file but only 7.6 fps in the preview. Keep normal camera requests and
 // let the renderer create higher frame rates at the requested resolution.
-val useRegularVideoSession: Boolean
-    get() = Build.MODEL.equals("SHARK 9", true)
+val useRegularVideoSession = shark9
 
 fun Settings.route(lens: Lens, noFast: Boolean = false): Route {
     val codecs = Codec.entries.filter { it.formats.isNotEmpty() }
@@ -102,6 +103,7 @@ class Lens(val id: String, val c: C) {
     val zoom = c[C.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM] ?: 1f
     private val caps = c[C.REQUEST_AVAILABLE_CAPABILITIES] ?: intArrayOf()
     val manual = C.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in caps
+    val useMeasuredExposureLock = shark9 && manual
     val sensitivity = c[C.SENSOR_INFO_SENSITIVITY_RANGE]
     val ev = c[C.CONTROL_AE_COMPENSATION_RANGE]
     val step = c[C.CONTROL_AE_COMPENSATION_STEP]?.toFloat()?.takeIf { it > 0 } ?: 1f
