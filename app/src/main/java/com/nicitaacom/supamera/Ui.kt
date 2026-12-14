@@ -229,6 +229,13 @@ class Glyph(ctx: Context, var name: String, var tone: Int = WHITE) : View(ctx) {
                 circle(8, 8, 1.8f)
                 path(3, 17, 8, 13, 12, 16, 17, 10, 21, 14)
             }
+            "trash" -> {
+                path(5, 6, 6.4, 21, 17.6, 21, 19, 6)
+                line(3, 6, 21, 6)
+                path(9, 6, 9.5, 3, 14.5, 3, 15, 6)
+                line(10, 10, 10, 17)
+                line(14, 10, 14, 17)
+            }
             "tune" ->
                 for (i in 0..2) {
                     val y = 5 + i * 7

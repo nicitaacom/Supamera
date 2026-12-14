@@ -36,7 +36,7 @@ class Preview(
         Choreographer.FrameCallback { timeNs ->
             scheduled = false
             val live = smooth
-            if (active && live != null && live.hasWork) {
+            if (active && !covered && live != null && live.hasWork) {
                 try {
                     val s = size
                     live.present(s.width, s.height, timeNs, screenHz.coerceAtLeast(30))
@@ -71,6 +71,7 @@ class Preview(
     @Volatile var grade = Grade(STOCK[0], true, true)
     @Volatile var size = android.util.Size(1, 1)
     @Volatile var active = true
+    @Volatile var covered = false
 
     fun start() {
         queue.post {
@@ -110,6 +111,11 @@ class Preview(
         val flip = mirror
         val settings = grade
         src.acquire()
+        // Keep draining camera buffers without shading an invisible viewfinder.
+        if (covered) {
+            smooth?.reset()
+            return
+        }
         val timestamp = src.st.timestamp
         // Several callbacks may be queued even though updateTexImage already
         // selected the newest camera buffer. Never interpolate a duplicate.

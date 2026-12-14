@@ -103,6 +103,12 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var savedGrade: Grade? = null
     @Volatile private var refreshThumbnail: Uri? = null
     private var panelNow: Dialog? = null
+    internal var viewer: Dialog? = null
+        set(value) {
+            field = value
+            preview?.covered = value != null
+        }
+
     var picker: ((Uri) -> Unit)? = null
     var runWhenActive: (() -> Unit)? = null
 
@@ -270,6 +276,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 },
             )
         preview = p
+        p.covered = viewer != null
         p.screenHz = prefs.displayFps
         p.size = android.util.Size(w, h)
         p.rotation = rotation
@@ -365,6 +372,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     override fun onDestroy() {
+        viewer?.dismiss()
         super.onDestroy()
         preview?.let { p ->
             preview = null
@@ -950,15 +958,21 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         if (io.isShutdown || !active) return
         io.execute {
             runCatching {
-                val uri = Library(this).items(1).firstOrNull()?.uri ?: return@execute
+                val uri = Library(this).items(1).firstOrNull()?.uri
                 if (uri == refreshThumbnail) return@execute
-                val bmp = contentResolver.loadThumbnail(uri, android.util.Size(120, 120), null)
+                val bmp =
+                    uri?.let {
+                        runCatching {
+                                contentResolver.loadThumbnail(it, android.util.Size(120, 120), null)
+                            }
+                            .getOrNull()
+                    }
                 main.post {
                     if (!active || thumb == null) return@post
-                    refreshThumbnail = uri
+                    refreshThumbnail = if (bmp != null) uri else null
                     thumb?.apply {
-                        setImageBitmap(bmp)
-                        tag = uri
+                        if (bmp != null) setImageBitmap(bmp) else setImageDrawable(GalleryIcon())
+                        tag = refreshThumbnail
                         pad(0)
                     }
                 }

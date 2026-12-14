@@ -35,17 +35,35 @@ fun Settings.destination(
     )
 }
 
-data class Item(val uri: Uri, val title: String, val video: Boolean, val time: Long)
+data class Item(
+    val uri: Uri,
+    val title: String,
+    val video: Boolean,
+    val time: Long,
+    // Picked documents have no Supamera directory and are always read-only.
+    val directory: String? = null,
+    val expires: Long = 0,
+)
+
+internal fun Settings.enhancedDestination(item: Item): Destination {
+    val dir = item.directory ?: return destination(false, Look("Enhanced"), 0, "photo")
+    val name = safePart(item.title.substringBeforeLast('.'))
+    return Destination("$name - Enhanced", dir, duplicate, prefix)
+}
 
 class Library(val ctx: Context) {
     private val cr = ctx.contentResolver
     private val images = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     private val clips = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
-    fun items(limit: Int = 200): List<Item> {
+    fun items(limit: Int = 200, trash: Boolean = false): List<Item> {
         if (limit <= 0) return emptyList()
         val args =
             android.os.Bundle().apply {
+                putInt(
+                    MediaStore.QUERY_ARG_MATCH_TRASHED,
+                    if (trash) MediaStore.MATCH_ONLY else MediaStore.MATCH_EXCLUDE,
+                )
                 putString(
                     ContentResolver.QUERY_ARG_SQL_SELECTION,
                     "${Col.OWNER_PACKAGE_NAME}=? AND ${Col.IS_PENDING}=0 AND ${Col.RELATIVE_PATH} LIKE ? AND ${Col.MIME_TYPE}!=?",
@@ -66,18 +84,33 @@ class Library(val ctx: Context) {
             }
         val list = mutableListOf<Item>()
         for (table in listOf(images, clips)) {
-            cr.query(table, arrayOf(Col._ID, Col.DISPLAY_NAME, Col.DATE_ADDED), args, null)?.use {
-                cursor ->
-                var n = 0
-                while (n++ < limit && cursor.moveToNext()) list.add(
-                    Item(
-                        ContentUris.withAppendedId(table, cursor.getLong(0)),
-                        cursor.getString(1),
-                        table == clips,
-                        cursor.getLong(2),
-                    )
+            cr.query(
+                    table,
+                    arrayOf(
+                        Col._ID,
+                        Col.DISPLAY_NAME,
+                        Col.DATE_ADDED,
+                        Col.RELATIVE_PATH,
+                        Col.DATE_EXPIRES,
+                    ),
+                    args,
+                    null,
                 )
-            }
+                ?.use { cursor ->
+                    var n = 0
+                    while (n++ < limit && cursor.moveToNext()) list.add(
+                        Item(
+                            ContentUris.withAppendedId(table, cursor.getLong(0)),
+                            if (trash)
+                                cursor.getString(1).replaceFirst(Regex("^\\.trashed-[0-9]+-"), "")
+                            else cursor.getString(1),
+                            table == clips,
+                            cursor.getLong(2),
+                            cursor.getString(3),
+                            cursor.getLong(4),
+                        )
+                    )
+                }
         }
         return list
             .sortedWith(
@@ -85,6 +118,30 @@ class Library(val ctx: Context) {
                     .thenByDescending { ContentUris.parseId(it.uri) }
             )
             .take(limit)
+    }
+
+    // Only the confirmed, published Supamera item can change state. No permanent delete.
+    internal fun setTrashed(item: Item, trash: Boolean) {
+        require(item.directory?.startsWith("DCIM/Supamera/") == true)
+        val collection = if (item.video) clips else images
+        require(item.uri == ContentUris.withAppendedId(collection, ContentUris.parseId(item.uri)))
+        val condition =
+            android.os.Bundle().apply {
+                putInt(
+                    MediaStore.QUERY_ARG_MATCH_TRASHED,
+                    if (trash) MediaStore.MATCH_EXCLUDE else MediaStore.MATCH_ONLY,
+                )
+                putString(
+                    ContentResolver.QUERY_ARG_SQL_SELECTION,
+                    "${Col.OWNER_PACKAGE_NAME}=? AND ${Col.RELATIVE_PATH}=? AND ${Col.IS_PENDING}=0 AND ${Col.IS_TRASHED}=?",
+                )
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                    arrayOf(ctx.packageName, item.directory, if (trash) "0" else "1"),
+                )
+            }
+        val values = ContentValues().apply { put(Col.IS_TRASHED, if (trash) 1 else 0) }
+        check(cr.update(item.uri, values, condition) == 1) { "Media is no longer available" }
     }
 
     private fun reserve(dest: Destination, ext: String): Uri {

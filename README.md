@@ -19,6 +19,14 @@ These layout previews use a synthetic landscape on the SHARK 9. The app opens th
 5. The finished recording renders in the background. Each new take queues its own export. Supamera checks for interrupted jobs on startup. You can also use **Gallery → Retry rendering**. The temporary source is private and is removed after a successful save. Supamera writes one finished video directly to a hidden gallery entry, verifies it, then publishes it. Recording stops early if the estimated export would use up the remaining space. Keep room for the original and the finished file.
 6. Choose **Photo** and tap **SHOOT**. The [white button](docs/photo-standard.png) has a dark [circle-plus icon](art/shoot.svg) and sits in the same bottom-right corner as REC. The [New Year theme](docs/photo.png) adds snowflakes and a snowy edge. Use the timer icon for delayed captures and three-photo bursts. The gallery can import selected files, apply a look, adjust color, center crop and trim clips. Edits save a copy.
 
+## Gallery
+
+Open a photo and tap **AI Enhance**. Switch between **Original** and **Enhanced** to compare them, then choose **Save copy** with Enhanced selected. The copy is a JPEG in the original Supamera folder. **Import photo or video** also supports enhancement for photos. Imported photos use the configured photo naming template and the Enhanced preset folder if folders are enabled. The original stays unchanged. As with other gallery edits, large inputs are scaled to fit 18 megapixels and 5,000 pixels on the longest side.
+
+The app estimates scene brightness and grain. A small neural network on the phone’s GPU uses neighboring pixels to reduce noise and preserve edges. The app adjusts shadows, highlights and color based on the scene. The model ships with Supamera and runs offline without an API key, network requests or downloads. It was [trained on synthetic examples](tools/train_enhance.py). It can soften fine textures or change intentional film grain. Compare the result before saving.
+
+Open a Supamera photo or video and tap **Delete → Move to Trash**. To undo, open **Gallery → Trash**, select the item and tap **Restore**. Supamera displays the expiration date when [Android provides one](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_EXPIRES). Android manages removal after expiration. Only the selected file moves. Imported originals are read-only.
+
 ## Night
 
 Scroll past **City** to the [Night thumbnail with a crescent moon](docs/night.png). The look applies to the live viewfinder, JPEG photos and rendered video. It brightens shadows while keeping deep blacks and protecting the colors of bright signs. It uses automatic ISO and shutter speed and adds no film grain. If you already have a profile named Night, the built-in look appears as **Night (app)**.
@@ -65,6 +73,8 @@ The connected Blackview SHARK 9 reported Android 14. The app targets the main re
 
 | Check | Result |
 | --- | --- |
+| AI Enhance | On a synthetic gray patch, average brightness rose from 60.05 to 84.04 and noise fell from 9.56 to 3.84 levels out of 255. Tests covered one-pixel lines, tile boundaries and color edges. The 3072 × 4080 filter pass took 272–300 ms in short runs, excluding file decoding and saving. The viewfinder averaged 84.5 updates/s after closing the comparison. |
+| Gallery actions | The saved 2112 × 2112 enhanced copy retained its source dimensions and folder. The original remained byte-for-byte identical. Moving a synthetic photo and video to Trash and restoring them also preserved their bytes. Tests checked canceling Delete, refreshing both grids and hiding Delete for imports. |
 | Night look | On the dim side of a synthetic lamp, brightness noise measured 9.43 levels in Night 1.0.8, 7.05 in City, 4.14 in Night with Fast noise reduction and 3.56 in Night with High quality. The test measures variation down columns of equal brightness on a 0–255 scale. A separate gray patch averaged 34.0 with Natural and 50.9 with Night. |
 | Night video | In two 60 fps exports from the same noisy lamp clip, frame-to-frame brightness variation fell from 2.41 with City to 1.36 with Night. The test measured changes in the green channel between original exposure times and checked for trails behind a moving light. |
 | Photo and video preview | In short tests on the 90 Hz screen, the interpolated preview averaged 87.7 updates/s with City and 89.3 with Night in both Photo and Video. The camera supplied 30 exposures/s. |

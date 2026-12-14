@@ -1,7 +1,5 @@
 package com.nicitaacom.supamera
 
-import android.app.Dialog
-import android.content.*
 import android.graphics.*
 import android.media.*
 import android.view.*
@@ -54,163 +52,182 @@ fun MainActivity.gallery() {
             d.button("Retry at 720p · 30 fps") { retry(true) }
         }
     }
-    d.button("Import photo or video") {
-        d.dismiss()
-        pickFile(arrayOf("image/*", "video/*")) { uri ->
-            editMedia(
-                Item(uri, "Import", contentResolver.getType(uri)?.startsWith("video") == true, 0)
-            )
-        }
-    }
+    val actions = row()
+    actions.add(
+        chip("Import photo or video", WHITE, RAISED) {
+            d.dismiss()
+            pickFile(arrayOf("image/*", "video/*")) { uri ->
+                val item =
+                    Item(
+                        uri,
+                        "Import",
+                        contentResolver.getType(uri)?.startsWith("video") == true,
+                        0,
+                    )
+                if (item.video) editMedia(item) else showMedia(item)
+            }
+        },
+        0,
+        48,
+        1f,
+    )
+    d.body.add(actions, MATCH, 48, gap = 6)
     d.section("Supamera")
+    val reload = galleryGrid(d, false)
+    actions.add(
+        chip("Trash", WHITE, RAISED) {
+            val bin = sheet("Trash")
+            bin.note("Open a photo or video to restore it before Android removes it automatically.")
+            galleryGrid(bin, true, reload)
+            bin.open()
+        },
+        WRAP,
+        48,
+        gap = 8,
+    )
+    d.open()
+}
+
+private fun MainActivity.galleryGrid(
+    d: Sheet,
+    trash: Boolean,
+    changed: () -> Unit = {},
+): () -> Unit {
     val list =
         GridView(this).apply {
             numColumns = 3
             verticalSpacing = dp(4)
             horizontalSpacing = dp(4)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            visibility = View.GONE
         }
     d.body.add(list, MATCH, 340)
-    d.open()
-    io.execute {
-        val items = runCatching { Library(this).items(5000) }.getOrDefault(emptyList())
-        main.post {
-            if (!d.isShowing) return@post
-            if (items.isEmpty()) {
-                list.visibility = View.GONE
-                d.note("Your photos and rendered videos will appear here.")
-            } else {
-                val thumbs = android.util.LruCache<android.net.Uri, Bitmap>(24)
-                val requests = mutableSetOf<android.os.CancellationSignal>()
-                d.setOnDismissListener {
-                    requests.forEach { it.cancel() }
-                    requests.clear()
-                    thumbs.evictAll()
+    val state = d.note("Loading…")
+    var items = emptyList<Item>()
+    val thumbs = android.util.LruCache<android.net.Uri, Bitmap>(24)
+    val requests = mutableSetOf<android.os.CancellationSignal>()
+    d.setOnDismissListener {
+        requests.forEach { it.cancel() }
+        requests.clear()
+        thumbs.evictAll()
+        list.adapter = null
+    }
+    val adapter =
+        object : BaseAdapter() {
+            override fun getCount() = items.size
+
+            override fun getItem(i: Int) = items[i]
+
+            override fun getItemId(i: Int) = i.toLong()
+
+            override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+                val item = items[i]
+                val frame =
+                    old as? FrameLayout
+                        ?: FrameLayout(this@galleryGrid).also {
+                            it.layoutParams = AbsListView.LayoutParams(MATCH, dp(100))
+                            it.place(
+                                ImageView(this@galleryGrid).apply {
+                                    scaleType = ImageView.ScaleType.CENTER_CROP
+                                    background = round(RAISED, 9)
+                                    clipToOutline = true
+                                },
+                                MATCH,
+                                MATCH,
+                            )
+                            it.place(
+                                Glyph(this@galleryGrid, "play"),
+                                30,
+                                30,
+                                Gravity.BOTTOM or Gravity.LEFT,
+                            )
+                            it.place(
+                                label("", 11f).apply {
+                                    maxLines = 3
+                                    ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                                    pad(6)
+                                    gravity = Gravity.CENTER
+                                },
+                                MATCH,
+                                MATCH,
+                            )
+                        }
+                (frame.tag as? android.os.CancellationSignal)?.let {
+                    it.cancel()
+                    requests.remove(it)
                 }
-                list.adapter =
-                    object : BaseAdapter() {
-                        override fun getCount() = items.size
-
-                        override fun getItem(i: Int) = items[i]
-
-                        override fun getItemId(i: Int) = i.toLong()
-
-                        override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-                            val item = items[i]
-                            val frame =
-                                old as? FrameLayout
-                                    ?: FrameLayout(this@gallery).also {
-                                        it.layoutParams = AbsListView.LayoutParams(MATCH, dp(100))
-                                        it.place(
-                                            ImageView(this@gallery).apply {
-                                                scaleType = ImageView.ScaleType.CENTER_CROP
-                                                background = round(RAISED, 9)
-                                                clipToOutline = true
-                                            },
-                                            MATCH,
-                                            MATCH,
-                                        )
-                                        it.place(
-                                            Glyph(this@gallery, "play"),
-                                            30,
-                                            30,
-                                            Gravity.BOTTOM or Gravity.LEFT,
-                                        )
-                                    }
-                            (frame.tag as? android.os.CancellationSignal)?.let {
-                                it.cancel()
-                                requests.remove(it)
+                frame.tag = null
+                val image = frame.getChildAt(0) as ImageView
+                val fallback = frame.getChildAt(2) as TextView
+                fallback.text = ""
+                frame.foreground = trim(decoration, Trim.FILM, item.uri.hashCode())
+                image.contentDescription = item.title
+                frame.getChildAt(1).visibility = if (item.video) View.VISIBLE else View.GONE
+                val cached = thumbs.get(item.uri)
+                image.setImageBitmap(cached)
+                if (cached != null || io.isShutdown) return frame
+                val request = android.os.CancellationSignal()
+                frame.tag = request
+                requests.add(request)
+                io.execute load@{
+                    if (request.isCanceled) return@load
+                    val bmp =
+                        runCatching {
+                                contentResolver.loadThumbnail(
+                                    item.uri,
+                                    android.util.Size(260, 260),
+                                    request,
+                                )
+                            }
+                            .getOrNull()
+                    main.post {
+                        requests.remove(request)
+                        if (d.isShowing && frame.tag === request) {
+                            if (bmp == null) fallback.text = item.title
+                            else {
+                                thumbs.put(item.uri, bmp)
+                                image.setImageBitmap(bmp)
                             }
                             frame.tag = null
-                            val image = frame.getChildAt(0) as ImageView
-                            frame.foreground = trim(decoration, Trim.FILM, item.uri.hashCode())
-                            image.contentDescription = item.title
-                            frame.getChildAt(1).visibility =
-                                if (item.video) View.VISIBLE else View.GONE
-                            val cached = thumbs.get(item.uri)
-                            image.setImageBitmap(cached)
-                            if (cached != null || io.isShutdown) return frame
-                            val request = android.os.CancellationSignal()
-                            frame.tag = request
-                            requests.add(request)
-                            io.execute load@{
-                                if (request.isCanceled) return@load
-                                val bmp =
-                                    runCatching {
-                                            contentResolver.loadThumbnail(
-                                                item.uri,
-                                                android.util.Size(260, 260),
-                                                request,
-                                            )
-                                        }
-                                        .getOrNull()
-                                main.post {
-                                    requests.remove(request)
-                                    if (d.isShowing && frame.tag === request && bmp != null) {
-                                        thumbs.put(item.uri, bmp)
-                                        image.setImageBitmap(bmp)
-                                        frame.tag = null
-                                    }
-                                }
-                            }
-                            return frame
                         }
                     }
-                list.setOnItemClickListener { _, _, i, _ -> showMedia(items[i]) }
+                }
+                return frame
+            }
+        }
+    list.adapter = adapter
+    fun reload() {
+        if (io.isShutdown) return
+        io.execute {
+            val result = runCatching { Library(this).items(5000, trash) }
+            main.post {
+                if (!d.isShowing) return@post
+                items = result.getOrDefault(emptyList())
+                state.text =
+                    when {
+                        result.isFailure -> "Could not load these items. Reopen to retry."
+                        trash -> "Trash is empty."
+                        else -> "Your photos and rendered videos will appear here."
+                    }
+                list.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+                state.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                adapter.notifyDataSetChanged()
             }
         }
     }
-}
-
-private fun MainActivity.showMedia(item: Item) {
-    val dialog = Dialog(this, android.R.style.Theme_Material_NoActionBar)
-    val root = row(true).apply { setBackgroundColor(INK) }
-    val top = row()
-    top.add(glyph("close", "Close") { dialog.dismiss() }, 48, 48)
-    top.add(
-        label(item.title, 13f).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        },
-        0,
-        44,
-        1f,
-    )
-    top.add(
-        chip("Edit copy", accent) {
-            dialog.dismiss()
-            editMedia(item)
-        },
-        WRAP,
-        42,
-    )
-    root.add(top, MATCH, 58)
-    if (item.video) {
-        val holder = FrameLayout(this)
-        val v = VideoView(this)
-        holder.place(v, WRAP, WRAP)
-        v.setMediaController(MediaController(this).apply { setAnchorView(v) })
-        v.setVideoURI(item.uri)
-        v.setOnPreparedListener { v.start() }
-        v.setOnErrorListener { _, _, _ ->
-            toast("This device could not play the clip")
-            true
-        }
-        dialog.setOnDismissListener { v.stopPlayback() }
-        root.add(holder, MATCH, 0, 1f)
-    } else {
-        val v = ImageView(this)
-        root.add(v, MATCH, 0, 1f)
-        io.execute {
-            runCatching { decodePhoto(ImageDecoder.createSource(contentResolver, item.uri), 2000) }
-                .onSuccess { main.post { v.setImageBitmap(it) } }
+    list.setOnItemClickListener { _, _, i, _ ->
+        items.getOrNull(i)?.let { item ->
+            showMedia(item, trash) {
+                if (d.isShowing) reload()
+                changed()
+            }
         }
     }
-    dialog.setContentView(root)
-    dialog.show()
+    reload()
+    return ::reload
 }
 
-private fun MainActivity.editMedia(item: Item) {
+internal fun MainActivity.editMedia(item: Item, changed: () -> Unit = {}) {
     val d = sheet("Edit a copy", .94f)
     val view = ImageView(this).apply { setBackgroundColor(INK) }
     d.body.add(view, MATCH, 184)
@@ -389,6 +406,7 @@ private fun MainActivity.editMedia(item: Item) {
                             d.dismiss()
                             toast(if (item.video) "Rendering copy" else "Photo saved")
                             refreshThumb()
+                            if (!item.video) changed()
                         } else {
                             saving = false
                             state.text = "Could not save this copy."

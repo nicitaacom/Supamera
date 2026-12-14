@@ -1,0 +1,414 @@
+package com.nicitaacom.supamera
+
+import android.app.Dialog
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.*
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.test.InstrumentationTestCase
+import android.view.TextureView
+import android.view.View
+import android.widget.GridView
+import android.widget.ImageView
+import java.io.File
+import java.util.concurrent.CancellationException
+import java.util.concurrent.TimeUnit
+import kotlin.math.*
+import kotlin.random.Random
+
+@Suppress("DEPRECATION")
+class GalleryTest : InstrumentationTestCase() {
+    private val ctx
+        get() = instrumentation.targetContext
+
+    private fun report(s: String) =
+        instrumentation.sendStatus(0, Bundle().apply { putString("report", s) })
+
+    fun testEnhance() {
+        val input = Bitmap.createBitmap(2173, 1579, Bitmap.Config.ARGB_8888)
+        val rng = Random(489)
+        val noise =
+            IntArray(128 * 128) {
+                val n = 60 + rng.nextInt(-16, 17)
+                Color.rgb(n, n, n)
+            }
+        val row = IntArray(input.width)
+        for (y in 0 until input.height) {
+            for (x in row.indices) row[x] =
+                when {
+                    y >= 1450 -> if (x < 900) Color.RED else Color.BLUE
+                    x >= 1700 -> if (x % 2 == 0) Color.WHITE else Color.BLACK
+                    else -> noise[x % 128 + y % 128 * 128]
+                }
+            input.setPixels(row, 0, row.size, 0, y, row.size, 1)
+        }
+        val out = enhancePhoto(ctx, input)
+        try {
+            fun stats(b: Bitmap): Pair<Double, Double> {
+                val values =
+                    DoubleArray(128 * 128) {
+                        Color.green(b.getPixel(128 + it % 128, 128 + it / 128)).toDouble()
+                    }
+                val mean = values.average()
+                return mean to sqrt(values.sumOf { (it - mean).pow(2) } / values.size)
+            }
+            val (oldLevel, oldNoise) = stats(input)
+            val (level, newNoise) = stats(out)
+            report(
+                "Shadows %.2f -> %.2f, noise %.2f -> %.2f"
+                    .format(oldLevel, level, oldNoise, newNoise)
+            )
+            assertTrue(level > oldLevel + 8)
+            assertTrue(newNoise < oldNoise * .8)
+            for (i in -5..5) for (j in -5..5) {
+                val pixel = out.getPixel(1024 + i, 768 + j)
+                assertEquals(out.getPixel(128 + i, 128 + j), pixel)
+                assertEquals(Color.red(pixel), Color.green(pixel))
+                assertEquals(Color.green(pixel), Color.blue(pixel))
+            }
+            for (x in 1700 until input.width) assertEquals(
+                input.getPixel(x, 768),
+                out.getPixel(x, 768),
+            )
+            assertEquals(Color.RED, out.getPixel(899, out.height - 1))
+            assertEquals(Color.BLUE, out.getPixel(900, out.height - 1))
+            assertEquals(Color.BLUE, out.getPixel(out.width - 1, out.height - 1))
+        } finally {
+            out.recycle()
+            input.recycle()
+        }
+    }
+
+    fun testFullSize() {
+        val input = Bitmap.createBitmap(3072, 4080, Bitmap.Config.ARGB_8888)
+        input.eraseColor(Color.rgb(33, 50, 62))
+        try {
+            val start = SystemClock.elapsedRealtime()
+            val out = enhancePhoto(ctx, input)
+            report("3072 x 4080 neural filter in ${SystemClock.elapsedRealtime() - start} ms")
+            assertEquals(input.width, out.width)
+            assertEquals(input.height, out.height)
+            assertEquals(out.getPixel(0, 0), out.getPixel(out.width - 1, out.height - 1))
+            assertTrue(input.getPixel(0, 0) != out.getPixel(0, 0))
+            out.recycle()
+            assertTrue(
+                runCatching { enhancePhoto(ctx, input) { true } }.exceptionOrNull()
+                    is CancellationException
+            )
+        } finally {
+            input.recycle()
+        }
+    }
+
+    private fun removeTestRow(uri: Uri) {
+        ctx.contentResolver.delete(
+            uri,
+            Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) },
+        )
+    }
+
+    private fun sampleImage(dest: Destination, size: Int = 512): Uri {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.rgb(40, 61, 73))
+        return try {
+            Library(ctx).write(dest, "jpg") {
+                check(bmp.compress(Bitmap.CompressFormat.JPEG, 96, it))
+            }
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    fun testTrashAndRestore() {
+        val library = Library(ctx)
+        val dest =
+            Destination(
+                "gallery-test-" + System.nanoTime(),
+                "DCIM/Supamera/Photos/Food/",
+                "({n})",
+                false,
+            )
+        val uri = sampleImage(dest)
+        try {
+            val item = library.items().single { it.uri == uri }
+            fun data() = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            val before = data()
+            assertTrue(
+                runCatching { library.setTrashed(item.copy(directory = null), true) }.isFailure
+            )
+            assertTrue(
+                runCatching {
+                        library.setTrashed(item.copy(directory = "DCIM/Supamera/Wrong/"), true)
+                    }
+                    .isFailure
+            )
+            library.setTrashed(item, true)
+            assertFalse(library.items().any { it.uri == uri })
+            val trashed = library.items(trash = true).single { it.uri == uri }
+            assertEquals(item.title, trashed.title)
+            assertTrue(trashed.expires > System.currentTimeMillis() / 1000)
+            library.setTrashed(trashed, false)
+            assertFalse(library.items(trash = true).any { it.uri == uri })
+            assertEquals(item.title, library.items().single { it.uri == uri }.title)
+            assertTrue(before.contentEquals(data()))
+            report("Restored synthetic photo matches every byte")
+        } finally {
+            removeTestRow(uri)
+        }
+    }
+
+    fun testTrashVideo() {
+        val lib = Library(ctx)
+        val file = File.createTempFile("gallery", ".mp4", ctx.cacheDir)
+        try {
+            syntheticClip(file)
+            val dest =
+                Destination(
+                    "gallery-clip-" + System.nanoTime(),
+                    "DCIM/Supamera/Videos/",
+                    "({n})",
+                    false,
+                )
+            val uri = lib.write(dest, "mp4") { out -> file.inputStream().use { it.copyTo(out) } }
+            try {
+                val item = lib.items().single { it.uri == uri }
+                assertTrue(item.video)
+                lib.setTrashed(item, true)
+                lib.setTrashed(lib.items(trash = true).single { it.uri == uri }, false)
+                assertTrue(
+                    ctx.contentResolver
+                        .openInputStream(uri)!!
+                        .use { it.readBytes() }
+                        .contentEquals(file.readBytes())
+                )
+            } finally {
+                removeTestRow(uri)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun ui(f: () -> Unit) = instrumentation.cameraUi(f)
+
+    private fun await(what: String, condition: () -> Boolean) {
+        val until = SystemClock.elapsedRealtime() + 7000
+        while (SystemClock.elapsedRealtime() < until) {
+            var ready = false
+            ui { ready = condition() }
+            if (ready) return
+            Thread.sleep(35)
+        }
+        fail("Timed out waiting for $what")
+    }
+
+    private fun Dialog.control(name: String): View? {
+        val matches = arrayListOf<View>()
+        window!!
+            .decorView
+            .findViewsWithText(matches, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return matches.singleOrNull { it.contentDescription == name }
+    }
+
+    fun testResumeAfterViewer() {
+        val dest =
+            Destination("viewer-" + System.nanoTime(), "DCIM/Supamera/Photos/", "({n})", false)
+        val uri = sampleImage(dest)
+        val item = Library(ctx).items().single { it.uri == uri }
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, PerformanceFixture::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as PerformanceFixture
+        val samples = mutableListOf<Long>()
+        try {
+            assertEquals("ready", a.events.poll(8, TimeUnit.SECONDS))
+            ui {
+                val old = a.finder.surfaceTextureListener!!
+                a.finder.surfaceTextureListener =
+                    object : TextureView.SurfaceTextureListener by old {
+                        override fun onSurfaceTextureUpdated(s: SurfaceTexture) {
+                            samples.add(SystemClock.elapsedRealtime())
+                            old.onSurfaceTextureUpdated(s)
+                        }
+                    }
+            }
+            await("preview") { samples.size >= 10 }
+            ui { a.showMedia(item) }
+            await("enhance available") { a.viewer?.control("AI Enhance")?.isEnabled == true }
+            ui { a.viewer!!.control("AI Enhance")!!.performClick() }
+            await("AI comparison") { a.viewer?.control("Enhanced photo") != null }
+            Thread.sleep(250)
+            ui { samples.clear() }
+            Thread.sleep(400)
+            ui {
+                assertTrue("Rendering behind viewer", samples.isEmpty())
+                a.viewer!!.dismiss()
+            }
+            await("restored preview") { samples.size >= 10 }
+            Thread.sleep(400)
+            val start = SystemClock.elapsedRealtime()
+            Thread.sleep(2000)
+            ui {
+                val frames = samples.filter { it in start until start + 2000 }
+                val hz = a.display!!.refreshRate
+                val gap = frames.zipWithNext { x, y -> y - x }.maxOrNull() ?: 2000L
+                report(
+                    "After AI Enhance: ${frames.size/2f} updates/s at $hz Hz, largest gap $gap ms"
+                )
+                assertTrue("Viewfinder stalled", gap < 100)
+                assertTrue("Viewfinder rate dropped", frames.size >= min(90f, hz) * 1.6f)
+            }
+        } finally {
+            ui {
+                a.viewer?.dismiss()
+                a.finish()
+            }
+            removeTestRow(uri)
+        }
+    }
+
+    fun testGalleryActions() {
+        val lib = Library(ctx)
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val panel =
+            MainActivity::class.java.getDeclaredField("panelNow").apply { isAccessible = true }
+        fun sheet() = panel.get(a) as Sheet
+        fun grid(d: Sheet) =
+            (0 until d.body.childCount)
+                .map { d.body.getChildAt(it) }
+                .filterIsInstance<GridView>()
+                .single()
+        fun index(grid: GridView, uri: Uri) =
+            (0 until grid.count).firstOrNull { (grid.getItemAtPosition(it) as Item).uri == uri }
+        fun open(grid: GridView, uri: Uri) {
+            await("grid") { index(grid, uri) != null && grid.isShown && grid.childCount > 0 }
+            ui {
+                val pos = index(grid, uri)!!
+                grid.performItemClick(
+                    grid.getChildAt(pos - grid.firstVisiblePosition),
+                    pos,
+                    pos.toLong(),
+                )
+            }
+        }
+        fun click(name: String, d: Dialog? = null) {
+            await(name) {
+                (d ?: a.viewer)?.control(name)?.run {
+                    isEnabled && isShown && width > 0 && height > 0
+                } == true
+            }
+            ui { check((d ?: a.viewer)!!.control(name)!!.performClick()) }
+        }
+        val dest =
+            Destination(
+                "gallery-actions-" + System.nanoTime(),
+                "DCIM/Supamera/Photos/Food/",
+                "({n})",
+                false,
+            )
+        val uri = sampleImage(dest, 2112)
+        val created = mutableSetOf(uri)
+        lateinit var gallery: Sheet
+        lateinit var photos: GridView
+        try {
+            fun data() = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            val before = data()
+            ui {
+                a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                a.gallery()
+                gallery = sheet()
+                photos = grid(gallery)
+            }
+            open(photos, uri)
+            click("AI Enhance")
+            click("Cancel enhancement")
+            click("AI Enhance")
+            click("Original")
+            ui {
+                val d = a.viewer!!
+                assertFalse(d.control("Save copy")!!.isEnabled)
+                assertTrue(d.control("Original")!!.isSelected)
+                assertNotNull(d.control("Original photo"))
+                a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+            await("landscape") { a.viewer!!.window!!.decorView.run { width > height } }
+            click("Enhanced")
+            ui {
+                val d = a.viewer!!
+                val image = d.control("Enhanced photo") as ImageView
+                val bmp = (image.drawable as BitmapDrawable).bitmap
+                assertTrue(Color.green(bmp.getPixel(300, 300)) > 68)
+                assertTrue(image.height > a.dp(60))
+                assertTrue(d.control("Save copy")!!.isEnabled)
+            }
+            click("Save copy")
+            await("enhanced copy") {
+                a.viewer == null &&
+                    (0 until photos.count).any {
+                        (photos.getItemAtPosition(it) as Item).title ==
+                            dest.base + " - Enhanced.jpg"
+                    }
+            }
+            val copy = lib.items().single { it.title == dest.base + " - Enhanced.jpg" }
+            created.add(copy.uri)
+            assertEquals(dest.directory, copy.directory)
+            assertTrue(before.contentEquals(data()))
+            val output = decodePhoto(ImageDecoder.createSource(ctx.contentResolver, copy.uri))
+            assertEquals(2112, output.width)
+            assertTrue(Color.green(output.getPixel(400, 400)) > 68)
+            output.recycle()
+            report("Enhanced copy saved at source size next to unchanged original")
+            open(photos, copy.uri)
+            click("Delete")
+            click("Cancel", sheet())
+            assertTrue(lib.items().any { it.uri == copy.uri })
+            click("Delete")
+            click("Move to Trash", sheet())
+            await("grid removal") { a.viewer == null && index(photos, copy.uri) == null }
+            assertTrue(lib.items(trash = true).any { it.uri == copy.uri })
+            click("Trash", gallery)
+            lateinit var bin: Sheet
+            lateinit var trashed: GridView
+            ui {
+                bin = sheet()
+                trashed = grid(bin)
+            }
+            open(trashed, copy.uri)
+            click("Restore")
+            await("restored grids") {
+                a.viewer == null &&
+                    index(trashed, copy.uri) == null &&
+                    index(photos, copy.uri) != null
+            }
+            ui {
+                bin.dismiss()
+                gallery.dismiss()
+                a.showMedia(Item(uri, "Import", false, 0))
+            }
+            await("import viewer") { a.viewer?.control("AI Enhance")?.isEnabled == true }
+            ui {
+                assertNull(a.viewer!!.control("Delete"))
+                assertNotNull(a.viewer!!.control("Edit copy"))
+            }
+            report("Confirmed Delete, cancel, Trash, Restore and read-only import")
+        } finally {
+            ui {
+                a.viewer?.dismiss()
+                (panel.get(a) as? Dialog)?.dismiss()
+                runCatching { gallery.dismiss() }
+                a.finish()
+            }
+            for (trash in listOf(false, true)) lib.items(trash = trash)
+                .filter { it.title == dest.base + " - Enhanced.jpg" }
+                .forEach { created.add(it.uri) }
+            created.forEach { removeTestRow(it) }
+        }
+    }
+}
