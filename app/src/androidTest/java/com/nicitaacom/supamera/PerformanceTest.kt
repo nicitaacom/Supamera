@@ -40,6 +40,7 @@ class PerformanceTest : InstrumentationTestCase() {
         look: Look,
         fast: Boolean = false,
         res: Int = 1080,
+        decorated: Boolean = false,
         beforePress: () -> Unit = {},
         duringTake: () -> Unit = {},
     ) {
@@ -48,7 +49,11 @@ class PerformanceTest : InstrumentationTestCase() {
             startup = "Video"
             speed = fast
             height = res
-            fps = 60
+            if (decorated) useDisplayFps() else fps = 60
+            timestamp = StampStyle(enabled = decorated)
+            peaks = decorated
+            zebra = decorated
+            histogram = decorated
         }
         val a =
             instrumentation.startActivitySync(
@@ -89,6 +94,20 @@ class PerformanceTest : InstrumentationTestCase() {
             }
             expect("started")
             val start = now()
+            if (decorated)
+                ui {
+                    val p =
+                        MainActivity::class
+                            .java
+                            .getDeclaredField("preview")
+                            .apply { isAccessible = true }
+                            .get(a) as Preview
+                    assertFalse(p.grade.peaks || p.grade.zebra)
+                    assertTrue(a.prefs.timestamp.enabled)
+                    report(
+                        "Theme ${a.decoration}, stamp on, histogram on, edge enhancement off supported ${a.lens.canDisableEdges}, recording guides hidden"
+                    )
+                }
             duringTake()
             Thread.sleep((start + 3200 - now()).coerceAtLeast(0))
             val stop = now()
@@ -104,7 +123,9 @@ class PerformanceTest : InstrumentationTestCase() {
             if (useRegularVideoSession) {
                 assertFalse(a.route().plan.input.fast)
                 val run = all.filter { it in start + 550..stop }
-                assertTrue("Recording preview fell below 25 fps", run.size >= 66)
+                assertTrue("Recording preview fell below 30 fps", run.size >= 77)
+                if (decorated && (a.display?.refreshRate ?: 0f) >= 89f)
+                    assertTrue("90Hz recording preview dipped below 75 fps", run.size >= 199)
                 assertTrue(
                     "Viewfinder stalled during REC",
                     all.filter { it in press - 150..start + 750 }
@@ -131,10 +152,40 @@ class PerformanceTest : InstrumentationTestCase() {
             } finally {
                 e.release()
             }
+            if (decorated) {
+                val route = a.route()
+                val out = File.createTempFile("private-stamped", ".mp4", ctx.cacheDir)
+                try {
+                    val result =
+                        Movie(ctx)
+                            .render(
+                                clip,
+                                out,
+                                Export(
+                                    route.plan.output,
+                                    route.codec,
+                                    route.bitrate,
+                                    a.grade(),
+                                    timestamp = a.prefs.timestamp.capture(),
+                                ),
+                            )
+                    report(
+                        "Private stamped video ${result.frames} frames, ${result.rate} fps. A/V gap ${abs(result.durationUs-result.audioUs)} us"
+                    )
+                    assertTrue(abs(result.rate - route.plan.output.fps) < 1)
+                    assertTrue(abs(result.durationUs - result.audioUs) < 70000L)
+                } finally {
+                    out.delete()
+                }
+            }
         } finally {
             ui {
                 a.prefs.speed = false
                 a.prefs.height = 1080
+                a.prefs.timestamp = StampStyle()
+                a.prefs.peaks = false
+                a.prefs.zebra = false
+                a.prefs.histogram = false
                 a.finish()
             }
             a.clip?.delete()
@@ -210,9 +261,119 @@ class PerformanceTest : InstrumentationTestCase() {
         }
     }
 
+    fun testViewfinderRates() {
+        val ctx = instrumentation.targetContext
+        Settings(ctx).apply {
+            startup = "Photo"
+            height = 1080
+            fps = 60
+            look = STOCK.first { it.name == "City" }
+            peaks = true
+            zebra = true
+        }
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, PerformanceFixture::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as PerformanceFixture
+        val frames = mutableListOf<Long>()
+        try {
+            assertEquals("ready", a.events.poll(8, TimeUnit.SECONDS))
+            ui {
+                val p = a.prefs
+                p.useDisplayFps()
+                assertEquals(p.displayFps, p.fps)
+                assertTrue(Settings(ctx).autoFps)
+                report("Auto target ${p.fps} fps")
+                if (useRegularVideoSession) {
+                    for (n in listOf(30, 90, 120, 240)) {
+                        p.fps = n
+                        val plan = a.route().plan
+                        report("Selected $n fps → $plan")
+                        assertEquals(n, plan.output.fps)
+                        assertEquals(30, plan.input.fps)
+                        assertEquals(n, Settings(ctx).fps)
+                    }
+                }
+                p.useDisplayFps()
+            }
+            ui {
+                val lens = a.lens
+                val stream =
+                    lens.c[
+                            android.hardware.camera2.CameraCharacteristics
+                                .SCALER_STREAM_CONFIGURATION_MAP]!!
+                val sizes =
+                    listOf(false, true).map { v ->
+                        val s = lens.preview(v)
+                        "$s min frame ns " +
+                            stream.getOutputMinFrameDuration(SurfaceTexture::class.java, s)
+                    }
+                report(
+                    "AE ranges ${lens.rates}, streams $sizes, screen ${a.display?.refreshRate}, available ${a.display?.supportedModes?.map{ it.refreshRate }}"
+                )
+                val old = a.finder.surfaceTextureListener!!
+                a.finder.surfaceTextureListener =
+                    object : TextureView.SurfaceTextureListener by old {
+                        override fun onSurfaceTextureUpdated(s: SurfaceTexture) {
+                            frames.add(now())
+                            old.onSurfaceTextureUpdated(s)
+                        }
+                    }
+            }
+            fun sample(title: String) {
+                Thread.sleep(1500)
+                val screenStart = a.display?.refreshRate ?: 60f
+                val start = now()
+                Thread.sleep(2600)
+                ui {
+                    val f = frames.filter { it in start until start + 2600 }
+                    report(
+                        "Active display ${a.display?.refreshRate}Hz, default ${a.prefs.displayFps}fps"
+                    )
+                    rates(title, f)
+                    val current =
+                        MainActivity::class
+                            .java
+                            .getDeclaredField("preview")
+                            .apply { isAccessible = true }
+                            .get(a) as Preview
+                    assertFalse(
+                        "Guide leaked into normal $title",
+                        current.grade.peaks || current.grade.zebra,
+                    )
+                    if (useRegularVideoSession) {
+                        val hz = min(screenStart, a.display?.refreshRate ?: 60f)
+                        assertTrue(
+                            "$title preview too slow for $hz Hz: ${f.size} updates in 2.6 s",
+                            f.size >= max(77f, hz * 2.6f * .8f),
+                        )
+                        assertTrue(
+                            "Stall in $title",
+                            f.zipWithNext { l, r -> r - l }.all { it < 100 },
+                        )
+                    }
+                }
+            }
+            sample("Photo")
+            ui { a.mode(true) }
+            assertEquals("ready", a.events.poll(8, TimeUnit.SECONDS))
+            sample("Video")
+        } finally {
+            ui {
+                a.prefs.startup = "Video"
+                a.prefs.peaks = false
+                a.prefs.zebra = false
+                a.prefs.look = STOCK.first()
+                a.finish()
+            }
+        }
+    }
+
     fun testNatural() = runTake(STOCK.first())
 
     fun testFilm() = runTake(STOCK[2])
+
+    fun testWithStamp() = runTake(STOCK[2], fast = true, decorated = true)
 
     fun testTakeDuringExport() {
         val ctx = instrumentation.targetContext

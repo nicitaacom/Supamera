@@ -73,6 +73,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var preview: Preview? = null
     private var cameraSurface: SurfaceTexture? = null
     private var active = false
+    private var watchingHorizon = false
     private var triedRecovery = false
     private var permissionAsked = false
     private var prepared = false
@@ -139,6 +140,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         preview?.histogram = prefs.histogram
         overlay.grid = prefs.grid
         overlay.horizon = prefs.horizon
+        updateHorizon()
         overlay.histogram = prefs.histogram
         overlay.accent = accent
         overlay.invalidate()
@@ -257,6 +259,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 },
             )
         preview = p
+        p.screenHz = prefs.displayFps
         p.size = android.util.Size(w, h)
         p.rotation = rotation
         p.mirror = lens.front
@@ -287,12 +290,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 if (!recording && countdown == 0 && !pending) bar?.visibility = View.GONE
             } else if (!recording && countdown == 0 && !pending) message(s)
         }
-        val sensor = getSystemService(SensorManager::class.java)
-        sensor.registerListener(
-            this,
-            sensor.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
-            SensorManager.SENSOR_DELAY_UI,
-        )
+        updateHorizon()
         if (!permitted(CAMERA) && !permissionAsked) {
             permissionAsked = true
             requestPermissions(arrayOf(CAMERA, RECORD_AUDIO), 17)
@@ -348,7 +346,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             pending = false
             camera.close()
             RenderService.notifyUi = null
-            getSystemService(SensorManager::class.java).unregisterListener(this)
+            updateHorizon()
         }
         super.onPause()
     }
@@ -368,12 +366,27 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         root.post { layoutHud() }
     }
 
+    private fun updateHorizon() {
+        val needed = active && prefs.horizon
+        if (needed == watchingHorizon) return
+        val sensors = getSystemService(SensorManager::class.java)
+        if (!needed) {
+            sensors.unregisterListener(this)
+            watchingHorizon = false
+            return
+        }
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        watchingHorizon = sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onSensorChanged(e: SensorEvent) {
-        if (!prefs.horizon) return
+        if (!watchingHorizon) return
         val angle = Math.toDegrees(atan2(e.values[0], e.values[1]).toDouble()).toFloat()
-        overlay.tilt = (angle + 405) % 90 - 45
+        val tilt = (angle + 405) % 90 - 45
+        if (abs(tilt - overlay.tilt) < .2f) return
+        overlay.tilt = tilt
         overlay.invalidate()
     }
 
@@ -533,8 +546,10 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         val now = SystemClock.uptimeMillis()
         if (!prepared || now - lastMeter < 800 || controls.locked || manual || !prefs.smart) return
         lastMeter = now
-        val dark = bins.take(10).sum()
-        val white = bins.takeLast(7).sum()
+        var dark = 0
+        var white = 0
+        for (i in 0 until 10) dark += bins[i]
+        for (i in bins.size - 7 until bins.size) white += bins[i]
         val bias =
             when {
                 clipped > 240 -> -7
@@ -587,8 +602,14 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     override fun status(iso: Int, ns: Long) {
         liveIso = iso
         liveNs = ns
-        isoText?.text = "ISO  $iso"
-        shutterText?.text = "1/${(1e9/max(ns,1L)).roundToInt()}"
+        isoText?.apply {
+            val current = "ISO  $iso"
+            if (text != current) text = current
+        }
+        shutterText?.apply {
+            val current = "1/${(1e9/max(ns,1L)).roundToInt()}"
+            if (text != current) text = current
+        }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -818,7 +839,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
 
     private fun message(text: String) {
         bar?.apply {
-            this.text = text
+            if (this.text != text) this.text = text
             visibility = View.VISIBLE
         }
     }

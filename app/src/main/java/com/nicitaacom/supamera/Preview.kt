@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.GLES30.*
 import android.os.*
+import android.view.Choreographer
 import android.view.Surface
 import java.nio.ByteBuffer
 import kotlin.math.*
@@ -26,9 +27,45 @@ class Preview(
     private val pack = IntArray(1)
     private var fence = 0L
     private val bytes = 80 * 48 * 4
+    @Volatile var screenHz = 0
+    private var smooth: LiveMotion? = null
+    private var vsync: Choreographer? = null
+    private var scheduled = false
+    private var simple = false
+    private val refresh =
+        Choreographer.FrameCallback { timeNs ->
+            scheduled = false
+            val live = smooth
+            if (active && live != null && live.hasWork) {
+                try {
+                    val s = size
+                    live.present(s.width, s.height, timeNs, screenHz.coerceAtLeast(30))
+                    egl!!.swap()
+                    if (live.hasWork) schedule()
+                } catch (_: Exception) {
+                    directPreview()
+                }
+            }
+        }
+
+    private fun schedule() {
+        if (scheduled) return
+        scheduled = true
+        vsync!!.postFrameCallback(refresh)
+    }
+
+    private fun directPreview() {
+        simple = true
+        smooth?.close()
+        smooth = null
+        vsync?.removeFrameCallback(refresh)
+        scheduled = false
+    }
+
     @Volatile var histogram = false
     private var lastMeter = 0L
     private var start = 0L
+    private var lastTimestamp = 0L
     @Volatile var rotation = 0
     @Volatile var mirror = false
     @Volatile var grade = Grade(STOCK[0], true, true)
@@ -73,12 +110,17 @@ class Preview(
         val flip = mirror
         val settings = grade
         src.acquire()
+        val timestamp = src.st.timestamp
+        // Several callbacks may be queued even though updateTexImage already
+        // selected the newest camera buffer. Never interpolate a duplicate.
+        if (timestamp > 0L && timestamp == lastTimestamp) return
+        lastTimestamp = timestamp
         val now = SystemClock.uptimeMillis()
         if (start == 0L) start = now
         collectMeter()
         if (
             fence == 0L &&
-                (grade.smart || histogram) &&
+                (settings.smart || histogram) &&
                 now - lastMeter > if (histogram) 250 else 650
         ) {
             lastMeter = now
@@ -89,6 +131,32 @@ class Preview(
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0)
             fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
         }
+        if (screenHz >= 50 && !simple && s.width > 1 && s.height > 1) {
+            try {
+                val live =
+                    smooth
+                        ?: LiveMotion(context).also {
+                            smooth = it
+                            vsync = Choreographer.getInstance()
+                        }
+                live.stage(s.width, s.height, angle, flip, settings, timestamp)
+                film.drawPreview(
+                    src,
+                    s.width,
+                    s.height,
+                    settings,
+                    (now - start) / 1000f,
+                    angle,
+                    flip,
+                )
+                schedule()
+                return
+            } catch (_: Exception) {
+                // Older graphics drivers may not support the additional pass.
+                directPreview()
+            }
+        }
+        if (smooth?.hasWork == true) smooth?.reset()
         screen(s.width, s.height)
         film.drawPreview(src, s.width, s.height, settings, (now - start) / 1000f, angle, flip)
         egl!!.swap()
@@ -125,6 +193,7 @@ class Preview(
     fun close(after: (() -> Unit)? = null) {
         active = false
         queue.post {
+            directPreview()
             source?.close()
             egl?.close()
             window.release()
