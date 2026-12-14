@@ -416,12 +416,11 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                     else lens.rates.filter { it.upper == format.fps }.maxByOrNull { it.lower }
                 if (range != null) set(Rq.CONTROL_AE_TARGET_FPS_RANGE, range)
                 if (format.fast) return b
-            } else if (o.video) {
-                // In video mode, match the recording exposure cadence even before Record.
-                lens.rates
-                    .filter { it.lower == it.upper && it.upper in 24..60 }
-                    .maxByOrNull { it.upper }
-                    ?.let { set(Rq.CONTROL_AE_TARGET_FPS_RANGE, it) }
+            } else if (!photo) {
+                // The default photo request on the SHARK 9 drops to 10 fps.
+                // Keep both viewfinders at the fastest supported regular cadence.
+                val range = if (o.video) lens.videoRate else lens.photoRate
+                if (range != null) set(Rq.CONTROL_AE_TARGET_FPS_RANGE, range)
             }
             val manual = lens.manual && (o.iso > 0 || o.shutter > 0)
             if (!manual && !o.video && prefs.hdr && lens.hdr) {
@@ -430,16 +429,22 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             }
             if (manual) {
                 set(Rq.CONTROL_AE_MODE, Rq.CONTROL_AE_MODE_OFF)
-                val limit = if (o.video) 1_000_000_000L / (format?.fps ?: 30) else 200_000_000L
+                val previewRate = if (o.video) lens.videoRate else lens.photoRate
+                val limit =
+                    if (photo) 200_000_000L
+                    else 1_000_000_000L / (format?.fps ?: previewRate?.upper ?: 30)
                 val exp = if (o.shutter > 0) 1_000_000_000L / o.shutter else ns
+                val chosenIso = o.iso.takeIf { it > 0 } ?: iso
+                // Compensate for a short live preview of a longer manual photo exposure.
+                val previewIso =
+                    if (!o.video && !photo && exp > limit)
+                        (chosenIso * (min(exp, 200_000_000L).toDouble() / limit)).roundToInt()
+                    else chosenIso
                 set(
                     Rq.SENSOR_EXPOSURE_TIME,
                     c[C.SENSOR_INFO_EXPOSURE_TIME_RANGE]?.clamp(min(exp, limit)) ?: min(exp, limit),
                 )
-                set(
-                    Rq.SENSOR_SENSITIVITY,
-                    lens.sensitivity?.clamp(o.iso.takeIf { it > 0 } ?: iso) ?: iso,
-                )
+                set(Rq.SENSOR_SENSITIVITY, lens.sensitivity?.clamp(previewIso) ?: chosenIso)
                 set(Rq.SENSOR_FRAME_DURATION, limit.coerceAtMost(max(33_333_333L, exp)))
             } else {
                 if (c[C.CONTROL_AE_LOCK_AVAILABLE] == true) set(Rq.CONTROL_AE_LOCK, o.locked)

@@ -68,6 +68,15 @@ class CoreTest {
         assertEquals(60, fpsForDisplay(59.94f))
         assertEquals(90, fpsForDisplay(89.98f))
         assertEquals(60, fpsForDisplay(Float.NaN))
+        val lower =
+            choosePlan(
+                listOf(Format(1080, 24), Format(1080, 30)),
+                listOf(Format(1080, 24)),
+                Format(1080, 24),
+                false,
+            )
+        assertEquals(30, lower.input.fps)
+        assertEquals(24, lower.output.fps)
     }
 
     @Test

@@ -152,6 +152,19 @@ class Lens(val id: String, val c: C) {
         }
     }
 
+    // Only the repeating preview targets this surface. A full-size still has
+    // its own exposure request and may legitimately take longer.
+    private fun previewRate(video: Boolean): android.util.Range<Int>? {
+        val duration = map.getOutputMinFrameDuration(SurfaceTexture::class.java, preview(video))
+        val maxRate = if (duration > 0) 1.02e9 / duration else 60.0
+        return rates
+            .filter { it.upper <= maxRate && it.upper >= 24 }
+            .maxWithOrNull(compareBy({ it.upper }, { it.lower }))
+    }
+
+    val photoRate by lazy { previewRate(false) }
+    val videoRate by lazy { previewRate(true) }
+
     fun rotation(display: Int) = (angle + (if (front) display else -display) + 360) % 360
 
     fun crop(zoom: Float): Rect {

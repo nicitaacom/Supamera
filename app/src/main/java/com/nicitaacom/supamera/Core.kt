@@ -140,7 +140,9 @@ fun choosePlan(
     val valid =
         outputs.filter { it.height <= desired.height && it.fps <= desired.fps }.ifEmpty { outputs }
     val out = valid.maxBy { rank(it, desired) }
-    val src = sources.maxBy { rank(it, out) }
+    // A 24 or 25 fps delivery rate must not throttle the live viewfinder.
+    val capture = out.copy(fps = max(30, out.fps))
+    val src = sources.maxBy { rank(it, capture) }
     return Plan(src, out, desired)
 }
 
