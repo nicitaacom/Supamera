@@ -1,5 +1,22 @@
 # Supamera
 
+## Project map
+
+Bare Kotlin filenames are under `app/src/main/java/com/nicitaacom/supamera/`.
+Other paths start at the repository root.
+
+| Working on | Start here |
+| --- | --- |
+| Camera, focus, recording | `MainActivity.kt`, `CameraEngine.kt`, `RecordingRelay.kt` |
+| Viewfinder, controls, settings | `Preview.kt`, `FinderViews.kt`, `Ui.kt`, `Menus.kt`, `Settings.kt` |
+| Looks, shaders, video export | `Core.kt`, `app/src/main/assets/`, `Movie.kt`, `RenderService.kt` |
+| Gallery, edits, saved files | `Gallery.kt`, `MediaViewer.kt`, `PhotoEnhancer.kt`, `Library.kt` |
+| Wi-Fi updates | `AppUpdates.kt`, `UpdatePolicy.kt`, `app/src/release/AndroidManifest.xml` |
+| Version, Android requirements | `app/build.gradle`, `app/src/main/AndroidManifest.xml` |
+| Build, verify, publish | `build-release.sh`, `tools/verify-release.py`, `publish-release.sh`, `.github/workflows/publish.yml` |
+| Unit tests, phone tests, synthetic screens | `app/src/test/`, `app/src/androidTest/`, `app/src/debug/` |
+| User guide, screenshots, diagrams | `README.md`, `docs/`, `art/` |
+
 ## Finish app changes on the phone
 
 After changing Supamera, build the latest signed release, reinstall it in place
