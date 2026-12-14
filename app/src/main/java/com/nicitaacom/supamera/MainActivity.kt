@@ -1336,8 +1336,13 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             tool(glyph("spark", "Scene profiles", accent) { director() }, "Profiles")
         }
         val opposite = camera.lenses.firstOrNull { it.front != lens.front }
-        val frontal =
-            frontalToggle(wide, lens.front, accent, if (decorated) theme.surface() else RAISED)
+        val frontalSurface =
+            when {
+                sideList -> null
+                decorated -> theme.surface()
+                else -> RAISED
+            }
+        val frontal = frontalToggle(wide, lens.front, accent, frontalSurface)
         val frontalLabel = getString(R.string.frontal)
         frontal.action(frontalLabel) {
             opposite?.let(::switchLens)

@@ -4,7 +4,7 @@ Supamera is a Kotlin camera app for Android 11 and newer. It uses Camera2, OpenG
 
 [Portrait](docs/main.png) · [Landscape](docs/wide.png) · [Minimalist](docs/minimal.png) · [Settings](docs/settings.png) · [Video format](docs/format.png) · [SVG logo](art/Supamera.svg)
 
-[Frontal](docs/frontal.png) · [Photo portrait](docs/photo.png) · [Photo landscape](docs/photo-wide.png) · [Recording](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
+[Frontal portrait](docs/frontal.png) · [Frontal landscape](docs/frontal-wide.png) · [Photo portrait](docs/photo.png) · [Photo landscape](docs/photo-wide.png) · [Recording](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
 
 [Winter portrait](docs/stamped.png) · [Winter landscape](docs/stamp-wide.png) · [Halloween portrait](docs/halloween.png) · [Halloween landscape](docs/halloween-wide.png) · [Halloween settings](docs/halloween-sheet.png)
 
@@ -13,7 +13,7 @@ These layout previews use a synthetic landscape on the SHARK 9. The app opens th
 ## Quick start
 
 1. Open Supamera. It starts in **Video** with the Natural look, 1080p output at the screen’s highest refresh rate for its current resolution (up to 240 fps), automatic codec selection and balanced compression.
-2. Tap **Frontal** to switch cameras. The toggle fills with your accent color when the front camera is active. Hold it to choose a lens. Tap a subject to focus and meter. Hold on the subject to lock focus and exposure. Use the padlock to release. Pinch or drag the zoom rail.
+2. Tap **Frontal** to switch cameras. Your accent color shows when the front camera is active. In the winter landscape menu, the switch and label light up together below Profiles. Hold Frontal to choose a lens. Tap a subject to focus and meter. Hold on the subject to lock focus and exposure. Use the padlock to release. Pinch or drag the zoom rail.
 3. Scroll the thumbnails horizontally in portrait or vertically in landscape. The look nearest the center applies immediately and stays selected for capture. You can also tap a thumbnail. Try Food for a warm meal, Skin for portraits or Sunset for evening light. Tap the active look to adjust it or save a profile. For neutral color, select Natural and set AWB → Light source to Automatic. To undo edits to Natural, tap its thumbnail again and choose **Reset look**.
 4. Tap **REC** in the bottom right. **Double-tap the viewfinder while recording** to switch between the rear and front cameras. Double-tap again to return. A single tap still focuses. The picture briefly holds while the phone opens the other camera. Audio, the recording timer and the selected look continue in one video. The same button becomes **STOP**, with pause and resume to its left. Leaving capture stops the take.
 5. The finished recording renders in the background. The gallery shows saved media and can retry interrupted renders. The temporary source is private and is removed after a successful save. Supamera writes one finished video directly to a hidden gallery entry, verifies it, then publishes it. Recording stops early if the estimated export would use up the remaining space. Keep room for the original and the finished file.
@@ -70,7 +70,7 @@ The connected Blackview SHARK 9 reported Android 14. The app targets the main re
 | Recovery | A deliberately interrupted synthetic export retried successfully, leaving one finished video and zero unfinished entries. Retrying after publication reused the saved video. |
 | Camera lifecycle | Leaving during REC stopped the take. Returning, switching to photo and back, and rebuilding a failed viewfinder all passed. |
 | Filenames | Five synthetic photos with the same base name verified counter suffixes, a custom prefix, and newest-first ordering. |
-| UI | Verified lower-right REC and STOP placement, Frontal with all seven accents and look selection during drags in both orientations. The layout tests use a synthetic background. |
+| UI | Verified lower-right REC, STOP and SHOOT placement, Frontal with all seven accents, the landscape menu dividers and look selection during drags in both orientations. The layout tests use a synthetic background. |
 
 The phone advertises 120 fps in a special camera mode. On this model that mode reduced the viewfinder to 7.6 fps while recording only 30 fps. Both priorities now use a regular session on the SHARK 9. Supamera prepares the recording stream while the viewfinder starts, sends frames to it only after REC, and pauses background video processing during a new take. The renderer uses the real timestamps to estimate motion and create intermediate frames. Fast edges and occlusions may show artifacts. Upscaling cannot restore missing optical detail. The SHARK 9 advertises 120 fps encoding at 720p and 1080p. An offline rendering test confirmed that both codecs could also save 240 frames in a one-second file at those resolutions. Playback may drop frames. Higher resolution options on this device are limited to 60 fps at 1440p and 30 fps at 4K.
 

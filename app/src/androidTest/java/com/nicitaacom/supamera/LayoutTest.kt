@@ -224,14 +224,26 @@ class LayoutTest : InstrumentationTestCase() {
                 }
             }
         }
-        fun checkFrontal(showExample: Boolean = false) {
+        fun checkFrontal(example: String? = null) {
             if (a.camera.lenses.none { it.front } || a.camera.lenses.none { !it.front }) return
-            fun toggle() =
-                (a.finder.parent as View).findViewWithTextTag("Frontal")
-                    as android.widget.ToggleButton
+            val root = a.finder.parent as View
+            val menuRow =
+                root.width > root.height &&
+                    root.height >= a.dp(275) &&
+                    a.decoration == Season.NEW_YEAR &&
+                    !a.prefs.minimal
+            fun toggle() = root.findViewWithTextTag("Frontal") as android.widget.ToggleButton
             ui {
                 assertFalse(toggle().isChecked)
                 assertTrue(toggle().isLongClickable)
+                if (menuRow) {
+                    val menu = toggle().parent as ViewGroup
+                    val divider = menu.getChildAt(menu.indexOfChild(toggle()) - 1)
+                    assertEquals(a.dp(1), divider.height)
+                    assertEquals(a.dp(80), divider.width)
+                    assertNull(toggle().background)
+                    assertEquals(WHITE, toggle().currentTextColor)
+                }
                 toggle().performClick()
                 assertTrue(a.lens.front)
                 assertTrue(toggle().isChecked)
@@ -240,8 +252,14 @@ class LayoutTest : InstrumentationTestCase() {
                     for (color in COLORS) {
                         a.prefs.accent = color
                         a.layoutHud()
-                        val bg = toggle().background as android.graphics.drawable.GradientDrawable
-                        assertEquals(color.color(), bg.color!!.defaultColor)
+                        if (menuRow) {
+                            assertNull(toggle().background)
+                            assertEquals(color.color(), toggle().currentTextColor)
+                        } else {
+                            val bg =
+                                toggle().background as android.graphics.drawable.GradientDrawable
+                            assertEquals(color.color(), bg.color!!.defaultColor)
+                        }
                     }
                 } finally {
                     a.prefs.accent = old
@@ -249,7 +267,7 @@ class LayoutTest : InstrumentationTestCase() {
                 }
             }
             instrumentation.waitForIdleSync()
-            if (showExample) save("frontal", a.finder.parent as View)
+            if (example != null) save(example, root)
             ui {
                 assertEquals("Frontal", toggle().text.toString())
                 assertTrue(toggle().width > 0)
@@ -257,8 +275,13 @@ class LayoutTest : InstrumentationTestCase() {
                 toggle().performClick()
                 assertFalse(a.lens.front)
                 assertFalse(toggle().isChecked)
-                val bg = toggle().background as android.graphics.drawable.GradientDrawable
-                assertTrue(a.accent != bg.color!!.defaultColor)
+                if (menuRow) {
+                    assertNull(toggle().background)
+                    assertEquals(WHITE, toggle().currentTextColor)
+                } else {
+                    val bg = toggle().background as android.graphics.drawable.GradientDrawable
+                    assertTrue(a.accent != bg.color!!.defaultColor)
+                }
             }
         }
         try {
@@ -279,7 +302,7 @@ class LayoutTest : InstrumentationTestCase() {
             ui { a.mode(true) }
             checkRecordLayout(false, false)
             ui { (a.finder.parent as View).findViewWithTextTag("Skin").performClick() }
-            checkFrontal(showExample = true)
+            checkFrontal("frontal")
             checkRecordLayout(true, false)
             checkRecordLayout(false, true)
             save("minimal", a.finder.parent as View)
@@ -381,7 +404,7 @@ class LayoutTest : InstrumentationTestCase() {
             }
             checkRecordLayout(false, false)
             save("photo-wide", a.finder.parent as View)
-            checkFrontal()
+            checkFrontal("frontal-wide")
             ui { a.mode(true) }
             ui {
                 a.prefs.timestamp = before

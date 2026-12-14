@@ -107,9 +107,11 @@ fun Context.chip(
 fun Context.glyph(name: String, desc: String, tone: Int = WHITE, click: () -> Unit) =
     Glyph(this, name, tone).apply { action(desc, click) }
 
-fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: Int): ToggleButton {
+fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: Int?): ToggleButton {
+    val menuRow = surface == null
     val ink = if (front) contrast(accent) else WHITE
-    val track = round(ink and 0x45ffffff, 7).apply { setSize(dp(24), dp(14)) }
+    val trackColor = if (menuRow && front) accent else ink and 0x45ffffff
+    val track = round(trackColor, 7).apply { setSize(dp(24), dp(14)) }
     val thumb = round(ink, 5).apply { setSize(dp(10), dp(10)) }
     val indicator =
         LayerDrawable(arrayOf(track, thumb)).apply {
@@ -122,17 +124,24 @@ fun Context.frontalToggle(wide: Boolean, front: Boolean, accent: Int, surface: I
         text = textOn
         isChecked = front
         isAllCaps = false
-        gravity = Gravity.CENTER
+        gravity = if (menuRow) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         includeFontPadding = false
         isSingleLine = true
-        setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        setTextColor(ink)
-        background = round(if (front) accent else surface, 13, if (front) accent else 0x38ffffff)
+        setAutoSizeTextTypeUniformWithConfiguration(
+            9,
+            12,
+            1,
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+        )
+        setTextColor(if (menuRow && front) accent else ink)
+        background =
+            surface?.let { round(if (front) accent else it, 13, if (front) accent else 0x38ffffff) }
         if (wide) {
             setCompoundDrawablesWithIntrinsicBounds(indicator, null, null, null)
-            compoundDrawablePadding = dp(6)
-            pad(9, 0)
+            // Match the icon center and label baseline of Gallery, Looks and Profiles.
+            compoundDrawablePadding = dp(if (menuRow) 9 else 6)
+            pad(if (menuRow) 10 else 9, 0)
         } else {
             setCompoundDrawablesWithIntrinsicBounds(null, indicator, null, null)
             compoundDrawablePadding = dp(2)
