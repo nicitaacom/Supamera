@@ -118,3 +118,13 @@ The debug app uses `com.nicitaacom.supamera.debug` so it can coexist with the in
 **Keep the private `.signing/` directory safe and back it up securely before removing the project.** The script generates a local signing identity on its first run. Android updates to this installation require that same identity. The signing files are ignored by Git. Never publish them.
 
 The instrumentation tests in `app/src/androidTest` include camera and microphone tests. Run them only on an authorized phone. `SwitchLensTest` uses both cameras. The camera tests keep their clips private and delete them after inspection. The layout test uses a synthetic subject and the render tests generate their own patterns.
+
+### Publish a GitHub release
+
+Maintainers need Python 3, the [GitHub CLI](https://cli.github.com/) signed in with write access, and the original local signing identity. Keep the signing key and password off GitHub.
+
+1. Increase both `versionCode` and `versionName` in [app/build.gradle](app/build.gradle). Use a stable version such as `1.0.13`.
+2. Commit and push the release to `production`. Run `./publish-release.sh` from that clean checkout.
+3. Follow [Publish signed APK](https://github.com/nicitaacom/Supamera/actions/workflows/publish.yml). The command builds and signs locally, uploads only `Supamera.apk` and `Supamera.sha256` to a draft, and starts the workflow. Actions tests the same commit, rebuilds the unsigned app, compares the APK contents, and verifies the signer and checksums before publishing the version tag.
+
+If verification fails, the draft stays unpublished. Inspect the failed step before retrying. To check a public download, save both assets in one folder and run `sha256sum --check Supamera.sha256` there.

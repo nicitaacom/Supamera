@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${ANDROID_HOME:?Set ANDROID_HOME to an Android SDK with platform 36}"
 tools="$ANDROID_HOME/build-tools/36.1.0"
-"${GRADLE:-./gradlew}" testDebugUnitTest lintDebug assembleRelease
+"${GRADLE:-./gradlew}" --no-daemon testDebugUnitTest lintDebug lintRelease assembleRelease
 umask 077
 mkdir -p .signing release
 key=.signing/supamera.p12
@@ -20,6 +20,6 @@ apk=release/Supamera.apk
     --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
 "$tools/apksigner" verify --verbose "$apk"
 "$tools/zipalign" -c -P 16 4 "$apk"
-sha256sum "$apk" | tee release/Supamera.sha256
+(cd release && sha256sum Supamera.apk | tee Supamera.sha256)
 chmod 755 release
 chmod 644 "$apk" release/Supamera.sha256
