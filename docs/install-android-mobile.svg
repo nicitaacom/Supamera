@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="343" height="730" viewBox="0 0 343 730"
+     role="img" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Install Supamera on Android 11 or later</title>
+  <desc id="description">Read from top to bottom. Download Supamera.apk from the
+    latest GitHub release. Open it from Downloads. If Android asks, open Settings and enable
+    Allow from this source for the app that opened the APK. Return, tap Install, then Open,
+    and give Supamera camera access.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; fill: #f5faf9 }
+    .card { fill: #14232b; stroke: #39525a; stroke-width: 1.5 }
+    .step { font-size: 17px; font-weight: bold; letter-spacing: 1px; fill: #7aefd0 }
+    .heading { font-size: 21px; font-weight: bold }
+    .hint { font-size: 16px; fill: #cfdee2 }
+    .icon { stroke: #7aefd0; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; fill: none }
+  </style>
+  <rect x="1.5" y="1.5" width="340" height="727" rx="22" fill="#0b151c" stroke="#7aefd0" stroke-width="3"/>
+  <text x="24" y="44" font-size="28" font-weight="bold">Install Supamera</text>
+  <g transform="translate(20 55)">
+    <rect width="152" height="34" rx="17" fill="#173832"/>
+    <g class="icon" transform="translate(15 7)" stroke-width="1.6">
+      <rect x="2" width="13" height="20" rx="3"/>
+      <path d="M7 16h3"/>
+    </g>
+    <text class="step" x="42" y="23" style="font-size:16px;letter-spacing:0">Android 11+</text>
+  </g>
+
+  <g transform="translate(20 100)">
+    <rect class="card" width="303" height="143" rx="15"/>
+    <text class="step" x="18" y="34">01</text>
+    <g class="icon" transform="translate(255 14)">
+      <path d="M15 1v18m-7-7 7 7 7-7M3 19v5a3 3 0 0 0 3 3h18a3 3 0 0 0 3-3v-5"/>
+    </g>
+    <text class="heading" x="18" y="67">Download the APK</text>
+    <text class="hint" x="18" y="96">On your phone, tap the</text>
+    <text class="hint" x="18" y="119"><tspan font-weight="bold">Supamera.apk</tspan> link above.</text>
+  </g>
+  <g transform="translate(20 256)">
+    <rect class="card" width="303" height="143" rx="15"/>
+    <text class="step" x="18" y="34">02</text>
+    <g class="icon" transform="translate(255 14)">
+      <path d="M2 23V7a3 3 0 0 1 3-3h7l4 4h8a3 3 0 0 1 3 3v2"/>
+      <path d="M2 24 6 13h23l-4 12H4a2 2 0 0 1-2-1Z"/>
+    </g>
+    <text class="heading" x="18" y="67">Open the file</text>
+    <text class="hint" x="18" y="96">Tap <tspan font-weight="bold">Supamera.apk</tspan> in your</text>
+    <text class="hint" x="18" y="119">browser or Downloads.</text>
+  </g>
+  <g transform="translate(20 412)">
+    <rect class="card" width="303" height="143" rx="15"/>
+    <text class="step" x="18" y="34">03</text>
+    <g class="icon" transform="translate(255 14)">
+      <path d="m15 1 11 4v8c0 8-7 13-11 15C11 26 4 21 4 13V5Z"/>
+      <path d="m10 14 4 4 7-8"/>
+    </g>
+    <text class="heading" x="18" y="67">Allow this source</text>
+    <text class="hint" x="18" y="96">If asked, open Settings and</text>
+    <text class="hint" x="18" y="119">enable <tspan font-weight="bold">Allow from this source</tspan>.</text>
+  </g>
+  <g transform="translate(20 568)">
+    <rect class="card" width="303" height="143" rx="15"/>
+    <text class="step" x="18" y="34">04</text>
+    <g class="icon" transform="translate(255 14)">
+      <path d="M4 8h4l3-5h8l3 5h4a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3Z"/>
+      <circle cx="15" cy="16.5" r="5.5"/>
+    </g>
+    <text class="heading" x="18" y="67">Install and open</text>
+    <text class="hint" x="18" y="96">Tap <tspan font-weight="bold">Install</tspan>, then <tspan font-weight="bold">Open</tspan>.</text>
+    <text class="hint" x="18" y="119">Allow camera access.</text>
+  </g>
+</svg>

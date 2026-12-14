@@ -1,16 +1,61 @@
 # Supamera
 
-Supamera is a Kotlin camera app for Android 11 and newer. It uses Camera2, OpenGL ES 3, Android's video codecs and MediaStore. It has no ads, subscription, watermark or feedback button.
+Take photos and record video with live film looks, manual controls, and an uncluttered minimalist mode. Edit a copy in the gallery or enhance a photo offline. No ads, subscription, or watermark.
 
-[Portrait](docs/main.png) · [Landscape](docs/wide.png) · [Minimalist](docs/minimal.png) · [Settings](docs/settings.png) · [Video format](docs/format.png) · [Capture timer](docs/timer.png) · [SVG logo](art/Supamera.svg)
+**[Download Supamera.apk](https://github.com/nicitaacom/Supamera/releases/latest/download/Supamera.apk)** · [Latest release](https://github.com/nicitaacom/Supamera/releases/latest) · [SHA-256 checksum](https://github.com/nicitaacom/Supamera/releases/latest/download/Supamera.sha256)
 
-[Frontal portrait](docs/frontal.png) · [Frontal landscape](docs/frontal-wide.png) · [Photo portrait](docs/photo.png) · [Photo landscape](docs/photo-wide.png) · [Recording portrait](docs/stop-portrait.png) · [Recording landscape](docs/stop.png) · [Timestamp](docs/timestamp.png) · [Standard](docs/standard.png)
+Requires **Android 11 (API 30) or newer**, a camera, and **OpenGL ES 3.0**. A microphone is optional.
 
-[Winter portrait](docs/stamped.png) · [Winter landscape](docs/stamp-wide.png) · [Halloween portrait](docs/halloween.png) · [Halloween landscape](docs/halloween-wide.png) · [Halloween settings](docs/halloween-sheet.png)
+<p align="center">
+  <a href="docs/main.png"><img src="docs/main.png" width="31%" alt="Video mode with the Natural look, winter trim, and the red REC button"></a>
+  <a href="docs/photo-standard.png"><img src="docs/photo-standard.png" width="31%" alt="Photo mode with the Sunset look, manual exposure controls, and the white SHOOT button"></a>
+  <a href="docs/minimal.png"><img src="docs/minimal.png" width="31%" alt="Minimalist viewfinder with the film strip and manual controls hidden"></a>
+</p>
 
-These layout previews use a synthetic landscape on the SHARK 9. The app opens the live camera. Supamera uses Natural by default and preserves saved looks. Natural keeps the camera’s color balance when adjusting exposure. Supamera follows the phone's orientation even when system auto-rotate is off. Recording fixes the orientation at the moment you press REC.
+**Video · Photo · Minimalist** on a Blackview SHARK 9 with a synthetic landscape. Tap an image to see the controls at full size.
+
+<details>
+<summary>More previews, including landscape views and seasonal themes</summary>
+
+- **Camera** · [Standard](docs/standard.png) · [Landscape](docs/wide.png) · [Frontal](docs/frontal.png) · [Frontal landscape](docs/frontal-wide.png) · [Night](docs/night.png)
+- **Capture** · [Photo](docs/photo.png) · [Photo landscape](docs/photo-wide.png) · [Recording](docs/stop-portrait.png) · [Recording landscape](docs/stop.png)
+- **Controls** · [Settings](docs/settings.png) · [Video format](docs/format.png) · [Timer](docs/timer.png) · [Timestamp](docs/timestamp.png)
+- **Themes** · [Winter](docs/stamped.png) · [Winter landscape](docs/stamp-wide.png) · [Halloween](docs/halloween.png) · [Halloween landscape](docs/halloween-wide.png) · [Halloween settings](docs/halloween-sheet.png) · [SVG logo](art/Supamera.svg)
+
+</details>
+
+## Install on Android
+
+<picture>
+  <source media="(max-width: 560px)" srcset="docs/install-android-mobile.svg">
+  <img src="docs/install-android.svg" alt="Download Supamera.apk, open it from Downloads, allow the browser or file manager to install it if prompted, then tap Install, Open, and allow camera access.">
+</picture>
+
+1. On your phone, [download Supamera.apk](https://github.com/nicitaacom/Supamera/releases/latest/download/Supamera.apk). The APK is the only file you need.
+2. Tap the completed download in your browser or open **Supamera.apk** from **Downloads**.
+3. If Android asks, tap **Settings** and turn on **Allow from this source** for the browser or file manager you used. Go back to the installer. You can [turn that permission off](https://support.google.com/pixelphone/answer/7391672?hl=en) afterward.
+4. Tap **Install**, then **Open**. Allow camera access. Allow the microphone for sound, or choose **Record without audio** when recording.
+
+Already installed? Open the latest APK and tap **Update** to keep your settings. If Android rejects an update, check that your copy came from this repository and that the version is newer. A build signed with a different key cannot update the app in place.
+
+## Automatic updates
+
+Supamera checks the [latest public GitHub release](https://github.com/nicitaacom/Supamera/releases/latest) when you open the app on Wi-Fi, at most once every 24 hours. The check sends no photos, video, or account details. To update manually, turn off **Settings → Updates → Auto-update over Wi-Fi** and use the download link.
+
+Supamera downloads a newer APK over Wi-Fi and checks its SHA-256, package name, version, and signing certificate. If you have already started using the camera, it waits for another opening. A recording or export takes priority.
+
+The first time an update is ready, tap **Open settings** if prompted and enable **Allow from this source** for **Supamera** itself. This is separate from the browser permission. Return to the app to continue. [Android 12 and newer can install self-updates automatically](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)). Android 11 and some other devices ask you to confirm. Reopen Supamera if Android closes it during installation.
+
+<details>
+<summary>See the update switch and an example permission request</summary>
+
+![The Auto-update over Wi-Fi switch is on by default. When permission is needed, choose Open settings to allow updates from Supamera or Later to postpone.](docs/updates.svg)
+
+</details>
 
 ## Quick start
+
+Supamera opens the live camera with the Natural look by default and remembers saved looks. Natural keeps the camera’s color balance when adjusting exposure. The viewfinder follows the phone’s orientation even when system auto-rotate is off. Recording fixes the orientation at the moment you press REC.
 
 1. Open Supamera. It starts in **Video** with the Natural look, 1080p output at the screen’s highest refresh rate for its current resolution (up to 240 fps), automatic codec selection and balanced compression.
 2. Before capture, tap **Frontal** to switch cameras or hold it to choose a lens. The front camera uses your accent color. In Video, you can also double-tap the live picture to switch cameras before or during a recording. Tap a subject once to focus and meter. Hold on the subject to lock focus and exposure. Use the padlock to release. Pinch or drag the zoom rail.
@@ -71,6 +116,9 @@ The sparkle icon opens keyword-based offline suggestions. The separate OpenAI op
 
 ## SHARK 9 checks
 
+<details>
+<summary>View camera, export, and gallery test results on Android 14</summary>
+
 The connected Blackview SHARK 9 reported Android 14. The app targets the main rear camera by default.
 
 | Check | Result |
@@ -104,12 +152,17 @@ The phone advertises 120 fps in a special camera mode. On this model that mode r
 
 Export starts at the first picture and shifts both tracks together. On the SHARK 9 Supamera remembers each pause so it can remove extra gaps in video timestamps at resume. Uninterrupted takes and imported videos keep their original timeline. The timing tests measured track endpoints only. Long thermal runs, lip sync, other phones, every lens and the optional paid API have not been verified. RAW, HDR and optical controls depend on what each camera exposes.
 
-## Build and update
+</details>
+
+## Build from source
+
+Supamera uses Kotlin, Camera2, OpenGL ES 3, Android's video codecs, and MediaStore.
 
 Use JDK 21, the Android SDK with platform 36, Build Tools 36.1.0, and OpenSSL. Set `ANDROID_HOME` to that SDK. The Gradle wrapper is included.
 
 ```sh
-./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew testDebugUnitTest \
+  lintDebug assembleDebug
 ./build-release.sh
 ```
 

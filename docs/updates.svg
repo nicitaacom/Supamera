@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="664" height="592" viewBox="0 0 664 592"
+     role="img" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Wi-Fi updates in Supamera</title>
+  <desc id="description">Menus.kt shows the Updates section in Settings. Auto-update over Wi-Fi
+    starts on, with the switch at the right. Tapping the row turns it off and moves the switch
+    left. The example below shows the AppUpdates.kt permission request for a newer version.
+    Open settings to allow updates from Supamera, or tap Later. Controls use the standard
+    theme in Ui.kt with the default gold accent.</desc>
+  <style>
+    text { font-family: Roboto, Arial, "Liberation Sans", sans-serif; fill: #f8f8fa }
+    .caption { font-size: 16px; font-weight: bold; fill: #7aefd0 }
+    .section { font-size: 11px; font-weight: 500; fill: #eecb8e; letter-spacing: 1.21px }
+    .note { font-size: 13px; fill: #a5a6ae }
+    .button { font-size: 14px; font-weight: 500; text-anchor: middle }
+    .sheet { fill: #18191d; stroke: #38393c }
+  </style>
+  <defs>
+    <g id="settings">
+      <rect class="sheet" width="303" height="146" rx="14"/>
+      <text class="section" x="18" y="28">UPDATES</text>
+      <text x="18" y="67" font-size="15">Auto-update over Wi-Fi</text>
+      <text class="note" x="19" y="103">Check GitHub once a day when Supamera</text>
+      <text class="note" x="19" y="121">opens. Android may ask you to confirm.</text>
+    </g>
+  </defs>
+  <rect x="1.5" y="1.5" width="661" height="589" rx="22" fill="#0b151c" stroke="#7aefd0" stroke-width="3"/>
+  <text x="24" y="44" font-size="28" font-weight="bold">Wi-Fi updates</text>
+  <g transform="translate(22 98)">
+    <text class="caption" y="-16">Menus.kt · On by default</text>
+    <use href="#settings"/>
+    <rect x="248" y="55" width="36" height="14" rx="7" fill="#eecb8e" fill-opacity=".4"/>
+    <circle cx="276" cy="62" r="10" fill="#eecb8e"/>
+  </g>
+  <g transform="translate(339 98)">
+    <text class="caption" y="-16">Menus.kt · After switching off</text>
+    <use href="#settings"/>
+    <rect x="248" y="55" width="36" height="14" rx="7" fill="white" fill-opacity=".267"/>
+    <circle cx="256" cy="62" r="10" fill="#a5a6ae"/>
+  </g>
+  <text class="caption" x="22" y="284">AppUpdates.kt · Example permission request</text>
+  <g transform="translate(85 302)">
+    <rect class="sheet" width="494" height="266" rx="24"/>
+    <rect x="230" y="10" width="34" height="4" rx="2" fill="white" fill-opacity=".33"/>
+    <text x="16" y="48" font-size="21" font-weight="500">Supamera 1.0.13 is ready</text>
+    <path d="M450 34l14 14m-14 0 14-14" stroke="#f8f8fa" stroke-width="2" stroke-linecap="round"/>
+    <path d="M0 68h494" stroke="#38393c"/>
+    <text class="note" x="19" y="96">To install signed updates from GitHub, turn on “Allow from this source”</text>
+    <text class="note" x="19" y="114">for Supamera.</text>
+    <rect x="18" y="139" width="458" height="46" rx="14" fill="#eecb8e"/>
+    <text class="button" x="247" y="167" style="fill:#0b0b0e">Open settings</text>
+    <rect x="18" y="193" width="458" height="46" rx="14" fill="#28292e"/>
+    <text class="button" x="247" y="221">Later</text>
+  </g>
+</svg>
