@@ -326,7 +326,9 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         refreshThumb()
         if (root.width > 0) layoutHud()
         // Settings can return before the camera window receives focus again.
-        checkOnFocus = packageName == SUPAMERA_PACKAGE && prefs.autoUpdate
+        if (packageName != SUPAMERA_PACKAGE || !prefs.autoUpdate || panelNow?.isShowing == true)
+            return
+        checkOnFocus = true
         if (hasWindowFocus()) checkForUpdate()
     }
 
@@ -338,7 +340,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private fun checkForUpdate() {
         if (!active || !checkOnFocus) return
         checkOnFocus = false
-        AppUpdates.check(this)
+        AppUpdates.checkAutomatically(this)
     }
 
     override fun onUserInteraction() {
@@ -348,19 +350,13 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
 
     // Replacing the APK stops the process. Once the user starts using the camera,
     // keep the verified download for another opening instead of interrupting them.
-    internal fun canInstallUpdate() =
-        active &&
-            !isFinishing &&
-            !isDestroyed &&
-            hasWindowFocus() &&
-            !interacted &&
-            prefs.autoUpdate &&
-            !recording &&
-            !pending &&
-            countdown == 0 &&
-            viewer == null &&
-            panelNow?.isShowing != true &&
-            !RenderService.busy
+    internal fun canInstallUpdate(request: Sheet? = null): Boolean {
+        if (!active || isFinishing || isDestroyed || viewer != null || RenderService.busy)
+            return false
+        if (recording || pending || countdown > 0) return false
+        if (request != null) return panelNow === request && request.isShowing
+        return hasWindowFocus() && !interacted && prefs.autoUpdate && panelNow?.isShowing != true
+    }
 
     override fun onRequestPermissionsResult(
         code: Int,
@@ -386,6 +382,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
 
     override fun onPause() {
         active = false
+        checkOnFocus = false
         if (::overlay.isInitialized) overlay.stopShutter()
         RenderService.pacing.reset()
         if (::camera.isInitialized) {

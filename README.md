@@ -40,16 +40,19 @@ Already installed? Open the latest APK and tap **Update** to keep your settings.
 
 ## Automatic updates
 
-Supamera checks the [latest public GitHub release](https://github.com/nicitaacom/Supamera/releases/latest) when you open the app on Wi-Fi, at most once every 24 hours. The check sends no photos, video, or account details. To update manually, turn off **Settings → Updates → Auto-update over Wi-Fi** and use the download link.
+Open **Settings → Updates** for two options.
 
-Supamera downloads a newer APK over Wi-Fi and checks its SHA-256, package name, version, and signing certificate. If you have already started using the camera, it waits for another opening. A recording or export takes priority.
+- **Auto-update over Wi-Fi** is on by default. When you open Supamera on Wi-Fi, it checks the [latest public GitHub release](https://github.com/nicitaacom/Supamera/releases/latest) at most once every 24 hours. It downloads newer versions automatically. If you've started using the camera or an export is running, installation waits for another opening. Turn the switch off to skip automatic checks.
+- **Check for updates** works at any time, even with the switch off. It uses your current internet connection. If a newer version is available, review its size and tap **Download and install** or **Later**. A manual check leaves your automatic update setting and schedule unchanged.
+
+The check sends no photos, video, or account details. Before installing, Supamera verifies the APK's SHA-256, package name, version, and signing certificate.
 
 The first time an update is ready, tap **Open settings** if prompted and enable **Allow from this source** for **Supamera** itself. This is separate from the browser permission. Return to the app to continue. [Android 12 and newer can install self-updates automatically](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)). Android 11 and some other devices ask you to confirm. Reopen Supamera if Android closes it during installation.
 
 <details>
-<summary>See the update switch and an example permission request</summary>
+<summary>See both update controls and an example permission request</summary>
 
-![The Auto-update over Wi-Fi switch is on by default. When permission is needed, choose Open settings to allow updates from Supamera or Later to postpone.](docs/updates.svg)
+![Auto-update over Wi-Fi starts on. The Check for updates button stays available after switching it off. Choose Open settings to allow installation or Later to postpone.](docs/updates.svg)
 
 </details>
 

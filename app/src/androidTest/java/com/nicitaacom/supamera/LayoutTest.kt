@@ -130,6 +130,38 @@ class LayoutTest : InstrumentationTestCase() {
         return matches.single()
     }
 
+    fun testManualUpdateButtonStaysAvailable() {
+        val ctx = instrumentation.targetContext
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val original = a.prefs.autoUpdate
+        try {
+            ui {
+                // Render just the release controls in Lab without contacting GitHub.
+                val panel = a.sheet("Settings")
+                a.updateControls(panel)
+                val toggle =
+                    panel.body.findViewWithTextTag("Auto-update over Wi-Fi")
+                        as android.widget.Switch
+                val manual = panel.body.findViewWithTextTag("Check for updates")
+                assertEquals(original, toggle.isChecked)
+                for (enabled in listOf(!original, original)) {
+                    toggle.performClick()
+                    assertEquals(enabled, Settings(ctx).autoUpdate)
+                    assertTrue(manual.isEnabled && manual.isClickable)
+                    assertEquals(View.VISIBLE, manual.visibility)
+                }
+            }
+        } finally {
+            ui {
+                a.prefs.autoUpdate = original
+                a.finish()
+            }
+        }
+    }
+
     private fun assertNoRipple(drawable: Drawable?) {
         assertFalse(drawable is RippleDrawable)
         if (drawable is LayerDrawable) {
