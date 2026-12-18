@@ -206,12 +206,15 @@ internal fun MainActivity.galleryGrid(
             }
         }
     list.adapter = adapter
-    fun reload() {
+    fun reload(loaded: (List<Item>) -> Unit = {}) {
         if (io.isShutdown) return
         io.execute {
             val result = runCatching(loadItems)
             main.post {
-                if (!d.isShowing) return@post
+                if (!d.isShowing) {
+                    loaded(emptyList())
+                    return@post
+                }
                 items = result.getOrDefault(emptyList())
                 val message =
                     when {
@@ -225,19 +228,20 @@ internal fun MainActivity.galleryGrid(
                 empty?.visibility =
                     if (result.isSuccess && items.isEmpty()) View.VISIBLE else View.GONE
                 adapter.notifyDataSetChanged()
+                loaded(items)
             }
         }
     }
     list.setOnItemClickListener { _, _, i, _ ->
         items.getOrNull(i)?.let { item ->
-            showMedia(item, trash, items, { thumbs.get(it.uri) }) {
-                if (d.isShowing) reload()
+            showMedia(item, trash, items, { thumbs.get(it.uri) }) { loaded ->
+                reload(loaded)
                 changed()
             }
         }
     }
     reload()
-    return ::reload
+    return { reload() }
 }
 
 internal fun MainActivity.editMedia(item: Item, changed: () -> Unit = {}) {

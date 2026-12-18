@@ -14,32 +14,35 @@ import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal typealias GalleryRefresh = (loaded: (List<Item>) -> Unit) -> Unit
+
 internal fun MainActivity.showMedia(
     item: Item,
     trash: Boolean = false,
     gallery: List<Item> = listOf(item),
     thumbnail: (Item) -> Bitmap? = { null },
-    changed: () -> Unit = {},
+    refresh: GalleryRefresh? = null,
 ) {
     if (viewer?.isShowing == true || isDestroyed || isFinishing) return
-    val items = if (item.video) listOf(item) else gallery.filterNot { it.video }
-    MediaViewer(this, items, items.indexOf(item), trash, thumbnail, changed).open()
+    MediaViewer(this, item, gallery, trash, thumbnail, refresh).open()
 }
 
 private class MediaViewer(
     private val host: MainActivity,
-    private val items: List<Item>,
-    private var index: Int,
+    private var item: Item,
+    private var gallery: List<Item>,
     private val trash: Boolean,
     private val thumbnail: (Item) -> Bitmap?,
-    private val changed: () -> Unit,
+    private val refresh: GalleryRefresh?,
 ) : Dialog(host, android.R.style.Theme_Material_NoActionBar) {
-    private val item get() = items[index]
+    private var photos = emptyList<Item>()
+    private var index = 0
+    private val frame = FrameLayout(host)
     private val image = GalleryPhotoView(host)
     private val neighbor = ImageView(host)
     private var neighborIndex = -1
     private var settle: ValueAnimator? = null
-    private val previews = mutableMapOf<Int, Bitmap?>()
+    private val previews = mutableMapOf<Item, Bitmap?>()
     private var decoding = false
     private var video: VideoView? = null
     private val title = host.label(item.title, 15f, WHITE, true)
@@ -76,7 +79,6 @@ private class MediaViewer(
         top.add(title, 0, 48, 1f)
         top.add(View(host), 48, 48)
         root.add(top, MATCH, 52)
-        val frame = FrameLayout(host)
         root.add(frame, MATCH, 0, 1f)
         info.apply {
             gravity = Gravity.CENTER
@@ -103,52 +105,94 @@ private class MediaViewer(
         }
         show()
         host.viewer = this
+        image.dragPhoto = ::dragPhoto
+        image.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) resetSlide()
+        }
+        display(item)
+    }
+
+    private fun display(selected: Item) {
+        resetSlide()
+        video?.stopPlayback()
+        video = null
+        item = selected
         if (item.video) {
+            frame.removeAllViews()
+            photos = emptyList()
+            previews.clear()
+            original = null
+            image.setImageDrawable(null)
             val v = VideoView(host)
             video = v
+            v.contentDescription = item.title
             frame.place(v, WRAP, WRAP)
             v.setMediaController(MediaController(host).apply { setAnchorView(v) })
-            v.setOnPreparedListener { if (isShowing) v.start() }
+            v.setOnPreparedListener { if (isShowing && video === v) v.start() }
             v.setOnErrorListener { _, _, _ ->
-                note("This device could not play the clip.")
+                if (video === v) note("This device could not play the clip.")
                 true
             }
             v.setVideoURI(item.uri)
             toolbar()
         } else {
-            neighbor.visibility = View.INVISIBLE
-            frame.place(neighbor, MATCH, MATCH)
-            frame.place(image, MATCH, MATCH)
-            image.dragPhoto = ::dragPhoto
-            image.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
-                if (r - l != oldR - oldL) resetSlide()
+            if (image.parent == null) {
+                frame.removeAllViews()
+                frame.place(neighbor, MATCH, MATCH)
+                frame.place(image, MATCH, MATCH)
             }
+            photos = gallery.filterNot { it.video }
+            index = photos.indexOf(item)
             loadPhoto()
         }
     }
 
-    private fun preview(i: Int) = previews[i] ?: thumbnail(items[i])
+    private fun reload(loaded: (List<Item>) -> Unit = {}) {
+        if (refresh == null) loaded(gallery) else refresh.invoke(loaded)
+    }
+
+    private fun afterTrash(reloaded: List<Item>) {
+        if (!isShowing) return
+        val position = gallery.indexOf(item)
+        gallery = reloaded.filterNot { it.uri == item.uri }
+        if (gallery.isEmpty()) {
+            dismiss()
+            return
+        }
+        // The next item takes the deleted item's place in grid order.
+        val next =
+            gallery.asSequence().drop(position).firstOrNull { !it.video }
+                ?: gallery.lastOrNull { !it.video }
+                ?: gallery[position.coerceAtMost(gallery.lastIndex)]
+        writing = false
+        close.isEnabled = true
+        setCancelable(true)
+        display(next)
+    }
+
+    private fun preview(i: Int) = previews[photos[i]] ?: thumbnail(photos[i])
 
     // Keep only the current photo and its two neighbors. Recheck the selection
     // between decodes so fast swipes never queue a backlog of obsolete photos.
     private fun preparePhotos() {
-        if (decoding || comparing || writing || !isShowing) return
+        if (decoding || comparing || writing || !isShowing || item.video) return
         val i =
             listOf(index, index + 1, index - 1).firstOrNull {
-                it in items.indices && it !in previews
+                it in photos.indices && photos[it] !in previews
             } ?: return
+        val photo = photos[i]
         decoding = true
         host.io.execute {
             val result = runCatching {
-                decodePhoto(ImageDecoder.createSource(host.contentResolver, items[i].uri), 2000)
+                decodePhoto(ImageDecoder.createSource(host.contentResolver, photo.uri), 2000)
             }
             host.main.post {
                 decoding = false
                 if (!isShowing) return@post
-                if (abs(i - index) <= 1) {
-                    previews[i] = result.getOrNull()
+                if (abs(i - index) <= 1 && photos.getOrNull(i) == photo) {
+                    previews[photo] = result.getOrNull()
                     if (i == index) {
-                        original = previews[i]
+                        original = previews[photo]
                         image.setImageBitmap(preview(i))
                         toolbar()
                     } else if (i == neighborIndex) neighbor.setImageBitmap(preview(i))
@@ -159,13 +203,15 @@ private class MediaViewer(
     }
 
     private fun loadPhoto(step: Int = 0, animate: Boolean = false) {
-        if (comparing || writing || index + step !in items.indices) return
+        if (comparing || writing || index + step !in photos.indices) return
         // Continue from the finger's position, moving only the remaining distance.
         val progress = (-image.scrollX * step).coerceIn(0, image.width)
         resetSlide()
         index += step
-        previews.keys.removeAll { abs(it - index) > 1 }
-        original = previews[index]
+        item = photos[index]
+        // Deleting an item shifts positions. Keep previews by photo identity.
+        previews.keys.retainAll(photos.subList(maxOf(0, index - 1), minOf(photos.size, index + 2)))
+        original = previews[item]
         image.showPhoto(item.title, preview(index))
         if (animate) settleFrom(step * (progress - image.width))
         toolbar()
@@ -198,7 +244,7 @@ private class MediaViewer(
     private fun dragPhoto(distance: Float) {
         if (writing || comparing) return
         val step = if (distance > 0) 1 else -1
-        if (distance == 0f || index + step !in items.indices) {
+        if (distance == 0f || index + step !in photos.indices) {
             if (image.scrollX != 0 && settle?.isRunning != true) settleFrom(-image.scrollX)
             return
         }
@@ -238,11 +284,11 @@ private class MediaViewer(
     }
 
     private fun toolbar() {
-        if (items.size > 1) image.navigate = ::loadPhoto
+        image.navigate = if (photos.size > 1) ::loadPhoto else null
         title.text = item.title
         close.contentDescription = "Close"
         controls.removeAllViews()
-        if (!item.video && index !in previews) {
+        if (!item.video && item !in previews) {
             note(if (image.drawable == null) "Loading photo…" else "")
             return
         }
@@ -276,7 +322,7 @@ private class MediaViewer(
         }
         action("Edit copy", "tune", WHITE) {
             dismiss()
-            host.editMedia(item, changed)
+            host.editMedia(item) { reload() }
         }
         if (item.directory != null) action("Delete", "trash", 0xffff7770.toInt()) { delete() }
     }
@@ -300,6 +346,7 @@ private class MediaViewer(
             if (toTrash) "Moving to Trash…" else "Restoring…",
             if (toTrash) "Moved to Trash" else "Restored",
             if (toTrash) "Could not move this item to Trash." else "Could not restore this item.",
+            toTrash = toTrash,
         ) {
             Library(host).setTrashed(selected, toTrash)
         }
@@ -426,7 +473,13 @@ private class MediaViewer(
         select(true)
     }
 
-    private fun write(status: String, success: String, failure: String, block: () -> Unit) {
+    private fun write(
+        status: String,
+        success: String,
+        failure: String,
+        toTrash: Boolean = false,
+        block: () -> Unit,
+    ) {
         if (writing || !isShowing) return
         writing = true
         close.isEnabled = false
@@ -436,15 +489,19 @@ private class MediaViewer(
         host.io.execute {
             val ok = runCatching(block).isSuccess
             host.main.post {
-                writing = false
+                writing = ok && toTrash
                 if (host.isDestroyed || !isShowing) {
                     discard()
                     return@post
                 }
                 if (ok) {
-                    dismiss()
+                    if (toTrash) {
+                        reload(::afterTrash)
+                    } else {
+                        dismiss()
+                        reload()
+                    }
                     host.refreshThumb()
-                    changed()
                     host.toast(success)
                 } else {
                     close.isEnabled = true

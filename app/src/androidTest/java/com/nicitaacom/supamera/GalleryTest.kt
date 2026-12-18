@@ -19,6 +19,7 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.VideoView
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
@@ -515,6 +516,77 @@ class GalleryTest : InstrumentationTestCase() {
         }
     }
 
+    fun testKeepBrowsingAfterTrash() {
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val library = Library(ctx)
+        val created = mutableListOf<Uri>()
+        val clip = File.createTempFile("browse", ".mp4", ctx.cacheDir)
+        val previousSkip = a.prefs.skipDeleteConfirmation
+        lateinit var gallery: Sheet
+        ui { gallery = a.sheet("Gallery") }
+        try {
+            syntheticClip(clip)
+            repeat(6) { i ->
+                val dest =
+                    Destination("browse-$i-" + System.nanoTime(), "DCIM/Supamera/", "({n})", false)
+                created +=
+                    if (i % 2 == 0) sampleImage(dest, 200 + i)
+                    else library.write(dest, "mp4") { out ->
+                        clip.inputStream().use { it.copyTo(out) }
+                    }
+            }
+            fun remaining(): List<Item> {
+                val byUri = library.items().associateBy { it.uri }
+                return created.mapNotNull { byUri[it] }
+            }
+            val initial = remaining()
+            lateinit var grid: GridView
+            ui {
+                a.prefs.skipDeleteConfirmation = true
+                a.galleryGrid(gallery, false, loadItems = ::remaining)
+                grid = gallery.body.getChildAt(0) as GridView
+                gallery.open()
+            }
+            await("mixed grid") { grid.childCount >= 3 }
+            ui { grid.performItemClick(grid.getChildAt(1), 1, 1L) }
+            val viewer = checkNotNull(a.viewer)
+            // Start with a clip between photos. Skip clips until all photos are gone.
+            for (i in listOf(1, 2, 4, 0, 3, 5)) {
+                await("item $i") {
+                    if (a.viewer !== viewer || viewer.control("Delete")?.isEnabled != true)
+                        return@await false
+                    when (val media = viewer.control(initial[i].title)) {
+                        is GalleryPhotoView ->
+                            (media.drawable as BitmapDrawable).bitmap.width == 200 + i
+                        is VideoView -> media.duration > 0
+                        else -> false
+                    }
+                }
+                ui {
+                    assertTrue(viewer.control("Close")!!.isEnabled)
+                    assertTrue(viewer.control("Delete")!!.performClick())
+                }
+            }
+            await("last item removed") {
+                a.viewer == null && grid.count == 0 && gallery.emptyMessage()?.isShown == true
+            }
+            assertTrue(library.items(trash = true).map { it.uri }.containsAll(created))
+            report("Same viewer through next photo, previous photo and videos, then empty gallery")
+        } finally {
+            ui {
+                a.prefs.skipDeleteConfirmation = previousSkip
+                a.viewer?.dismiss()
+                gallery.dismiss()
+                a.finish()
+            }
+            created.forEach { removeTestRow(it) }
+            clip.delete()
+        }
+    }
+
     fun testGalleryActions() {
         val lib = Library(ctx)
         val a =
@@ -649,8 +721,11 @@ class GalleryTest : InstrumentationTestCase() {
             ui { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             await("portrait") { a.viewer!!.window!!.decorView.run { height > width } }
             confirm("Move to Trash")
-            await("grid removal") { a.viewer == null && index(photos, copy.uri) == null }
+            await("next photo after confirmation") {
+                a.viewer?.control(original.title)?.isShown == true && index(photos, copy.uri) == null
+            }
             assertTrue(lib.items(trash = true).any { it.uri == copy.uri })
+            click("Close")
             click("Trash", gallery)
             lateinit var bin: Sheet
             lateinit var trashed: GridView
@@ -675,7 +750,11 @@ class GalleryTest : InstrumentationTestCase() {
             }
             open(photos, copy.uri)
             click("Delete")
-            await("direct move to Trash") { a.viewer == null && index(photos, copy.uri) == null }
+            await("next photo without confirmation") {
+                a.viewer?.control(original.title)?.isShown == true && index(photos, copy.uri) == null
+            }
+            click("Close")
+            await("viewer closed") { a.viewer == null }
             assertSame(gallery, sheet())
             assertTrue(lib.items(trash = true).any { it.uri == copy.uri })
             assertTrue(before.contentEquals(data()))
