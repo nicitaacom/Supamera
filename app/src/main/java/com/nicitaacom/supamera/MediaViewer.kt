@@ -2,33 +2,51 @@
 
 package com.nicitaacom.supamera
 
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.graphics.*
 import android.text.TextUtils
 import android.view.*
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-internal fun MainActivity.showMedia(item: Item, trash: Boolean = false, changed: () -> Unit = {}) {
+internal fun MainActivity.showMedia(
+    item: Item,
+    trash: Boolean = false,
+    gallery: List<Item> = listOf(item),
+    thumbnail: (Item) -> Bitmap? = { null },
+    changed: () -> Unit = {},
+) {
     if (viewer?.isShowing == true || isDestroyed || isFinishing) return
-    MediaViewer(this, item, trash, changed).open()
+    val items = if (item.video) listOf(item) else gallery.filterNot { it.video }
+    MediaViewer(this, items, items.indexOf(item), trash, thumbnail, changed).open()
 }
 
 private class MediaViewer(
     private val host: MainActivity,
-    private val item: Item,
+    private val items: List<Item>,
+    private var index: Int,
     private val trash: Boolean,
+    private val thumbnail: (Item) -> Bitmap?,
     private val changed: () -> Unit,
 ) : Dialog(host, android.R.style.Theme_Material_NoActionBar) {
+    private val item get() = items[index]
     private val image = GalleryPhotoView(host)
+    private val neighbor = ImageView(host)
+    private var neighborIndex = -1
+    private var settle: ValueAnimator? = null
+    private val previews = mutableMapOf<Int, Bitmap?>()
+    private var decoding = false
     private var video: VideoView? = null
     private val title = host.label(item.title, 15f, WHITE, true)
     private val info = host.label("", 13f, DIM)
     private val controls = host.row()
     private val close = host.glyph("close", "Close") { back() }
     private var original: Bitmap? = null
-    private var loading = !item.video
     private var enhanced: Enhanced? = null
     private var comparing = false
     private var writing = false
@@ -77,7 +95,10 @@ private class MediaViewer(
             // A confirmed save may still be encoding when the activity is destroyed.
             if (!writing) discard()
             original = null
+            settle?.cancel()
+            previews.clear()
             image.setImageDrawable(null)
+            neighbor.setImageDrawable(null)
             if (host.viewer === this) host.viewer = null
         }
         show()
@@ -93,24 +114,109 @@ private class MediaViewer(
                 true
             }
             v.setVideoURI(item.uri)
+            toolbar()
         } else {
+            neighbor.visibility = View.INVISIBLE
+            frame.place(neighbor, MATCH, MATCH)
             frame.place(image, MATCH, MATCH)
-            image.contentDescription = item.title
-            host.io.execute {
-                val result = runCatching { decodePhoto(source(), 2000) }
-                host.main.post {
-                    if (!isShowing) return@post
-                    loading = false
-                    original = result.getOrNull()
-                    image.setImageBitmap(original)
-                    if (!writing) toolbar()
-                }
+            image.dragPhoto = ::dragPhoto
+            image.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+                if (r - l != oldR - oldL) resetSlide()
             }
+            loadPhoto()
         }
-        toolbar()
     }
 
-    private fun source() = ImageDecoder.createSource(host.contentResolver, item.uri)
+    private fun preview(i: Int) = previews[i] ?: thumbnail(items[i])
+
+    // Keep only the current photo and its two neighbors. Recheck the selection
+    // between decodes so fast swipes never queue a backlog of obsolete photos.
+    private fun preparePhotos() {
+        if (decoding || comparing || writing || !isShowing) return
+        val i =
+            listOf(index, index + 1, index - 1).firstOrNull {
+                it in items.indices && it !in previews
+            } ?: return
+        decoding = true
+        host.io.execute {
+            val result = runCatching {
+                decodePhoto(ImageDecoder.createSource(host.contentResolver, items[i].uri), 2000)
+            }
+            host.main.post {
+                decoding = false
+                if (!isShowing) return@post
+                if (abs(i - index) <= 1) {
+                    previews[i] = result.getOrNull()
+                    if (i == index) {
+                        original = previews[i]
+                        image.setImageBitmap(preview(i))
+                        toolbar()
+                    } else if (i == neighborIndex) neighbor.setImageBitmap(preview(i))
+                }
+                preparePhotos()
+            }
+        }
+    }
+
+    private fun loadPhoto(step: Int = 0, animate: Boolean = false) {
+        if (comparing || writing || index + step !in items.indices) return
+        // Continue from the finger's position, moving only the remaining distance.
+        val progress = (-image.scrollX * step).coerceIn(0, image.width)
+        resetSlide()
+        index += step
+        previews.keys.removeAll { abs(it - index) > 1 }
+        original = previews[index]
+        image.showPhoto(item.title, preview(index))
+        if (animate) settleFrom(step * (progress - image.width))
+        toolbar()
+        preparePhotos()
+    }
+
+    private fun positionPhotos(offset: Int) {
+        // Scroll the content so the touch coordinates stay fixed under the finger.
+        image.scrollTo(-offset, 0)
+        if (offset == 0) {
+            neighborIndex = -1
+            neighbor.visibility = View.INVISIBLE
+            neighbor.setImageDrawable(null)
+            return
+        }
+        val step = if (offset > 0) 1 else -1
+        if (neighborIndex != index + step) {
+            neighborIndex = index + step
+            neighbor.setImageBitmap(preview(neighborIndex))
+            neighbor.visibility = View.VISIBLE
+        }
+        neighbor.translationX = (offset - step * image.width).toFloat()
+    }
+
+    private fun resetSlide() {
+        settle?.cancel()
+        positionPhotos(0)
+    }
+
+    private fun dragPhoto(distance: Float) {
+        if (writing || comparing) return
+        val step = if (distance > 0) 1 else -1
+        if (distance == 0f || index + step !in items.indices) {
+            if (image.scrollX != 0 && settle?.isRunning != true) settleFrom(-image.scrollX)
+            return
+        }
+        settle?.cancel()
+        positionPhotos(distance.roundToInt().coerceIn(-image.width, image.width))
+    }
+
+    private fun settleFrom(offset: Int) {
+        settle?.cancel()
+        positionPhotos(offset)
+        settle =
+            ValueAnimator.ofInt(offset, 0).apply {
+                duration = 140
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { positionPhotos(it.animatedValue as Int) }
+                start()
+            }
+    }
 
     private fun note(text: String) {
         info.text = text
@@ -132,16 +238,20 @@ private class MediaViewer(
     }
 
     private fun toolbar() {
+        if (items.size > 1) image.navigate = ::loadPhoto
         title.text = item.title
         close.contentDescription = "Close"
         controls.removeAllViews()
+        if (!item.video && index !in previews) {
+            note(if (image.drawable == null) "Loading photo…" else "")
+            return
+        }
         note(
             when {
                 trash && item.expires > 0 ->
                     "In Trash until " +
                         DateFormat.getDateInstance().format(Date(item.expires * 1000))
                 trash -> "In Trash"
-                loading -> "Loading photo…"
                 !item.video && original == null -> "Could not open this photo."
                 item.directory == null -> "Imported photo · Original stays unchanged"
                 else -> ""
@@ -185,12 +295,13 @@ private class MediaViewer(
     }
 
     private fun move(toTrash: Boolean) {
+        val selected = item
         write(
             if (toTrash) "Moving to Trash…" else "Restoring…",
             if (toTrash) "Moved to Trash" else "Restored",
             if (toTrash) "Could not move this item to Trash." else "Could not restore this item.",
         ) {
-            Library(host).setTrashed(item, toTrash)
+            Library(host).setTrashed(selected, toTrash)
         }
     }
 
@@ -220,6 +331,9 @@ private class MediaViewer(
 
     private fun enhance() {
         if (original == null || comparing || writing) return
+        val photo = item
+        resetSlide()
+        image.navigate = null
         comparing = true
         close.contentDescription = "Cancel enhancement"
         title.text = "AI Enhance"
@@ -236,7 +350,7 @@ private class MediaViewer(
         host.io.execute {
             if (generation != id) return@execute
             val result = runCatching {
-                val full = decodePhoto(source())
+                val full = decodePhoto(ImageDecoder.createSource(host.contentResolver, photo.uri))
                 try {
                     Enhanced(enhancePhoto(host, full) { generation != id })
                 } finally {
@@ -353,6 +467,7 @@ private class MediaViewer(
             image.contentDescription = item.title
             discard()
             toolbar()
+            preparePhotos()
         } else dismiss()
     }
 }

@@ -69,7 +69,9 @@ Supamera opens the live camera with the Natural look by default and remembers sa
 
 ## Gallery
 
-Open a photo and spread two fingers to zoom in up to 6×. Drag with one finger to look around or pinch back to fit the whole photo. Double-tap a detail to zoom in, then double-tap again to reset. Switching between **Original** and **Enhanced** keeps the same area in view.
+Tap the right edge of the viewer for the next photo or the left edge for the previous one. Taps switch instantly. Drag right or left and the photos follow your finger. A short drag springs back. Drag about a fifth of the way across the screen to switch photos before you lift your finger. Browsing follows the grid order, skips videos and stops at the first and last photos.
+
+Spread two fingers to zoom in up to 6×. While zoomed in, drag with one finger to look around. Pinch back to fit the whole photo and resume browsing. Double-tap away from the edges to zoom in, then double-tap again to reset. Switching between **Original** and **Enhanced** keeps the same area in view.
 
 Open a photo and tap **AI Enhance**. Switch between **Original** and **Enhanced** to compare them, then choose **Save copy** with Enhanced selected. The copy is a JPEG in the original Supamera folder. **Import photo or video** also supports enhancement for photos. Imported photos use the configured photo naming template and the Enhanced preset folder if folders are enabled. The original stays unchanged. As with other gallery edits, large inputs are scaled to fit 18 megapixels and 5,000 pixels on the longest side.
 

@@ -6,11 +6,58 @@ import android.graphics.Matrix
 import android.graphics.PointF
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.widget.ImageView
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
+/** One finger on a photo that fits the screen. A drag can never turn back into a tap. */
+internal class PhotoGesture(
+    private val startX: Float,
+    private val startY: Float,
+    width: Int,
+    private val slop: Int,
+    private val swipeDistance: Int,
+) {
+    private val edge =
+        when {
+            startX < width * .2f -> -1
+            startX > width * .8f -> 1
+            else -> 0
+        }
+    val atEdge get() = edge != 0
+    private var moved = false
+    // Let a quick flick finish on release, or advance during a longer drag.
+    private val commitDistance = min(width * .2f, 2f * swipeDistance)
+    var offset = 0f
+        private set
+
+    fun move(x: Float, y: Float) {
+        val dx = x - startX
+        val dy = y - startY
+        if (hypot(dx, dy) > slop) moved = true
+        offset = if (moved && abs(dx) > abs(dy) * 1.5f) dx else 0f
+    }
+
+    val committed get() = offset != 0f && abs(offset) >= commitDistance
+
+    fun finish(navigate: (Int, Boolean) -> Unit): Boolean {
+        when {
+            !moved && atEdge -> navigate(edge, false)
+            committed || abs(offset) >= swipeDistance -> navigate(if (offset > 0) 1 else -1, true)
+            else -> return false
+        }
+        return true
+    }
+}
+
 internal class GalleryPhotoView(context: Context) : ImageView(context) {
+    var navigate: ((step: Int, animate: Boolean) -> Unit)? = null
+    var dragPhoto: ((distance: Float) -> Unit)? = null
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val swipeDistance = context.dp(48)
+    private var browse: PhotoGesture? = null
     private val transform = Matrix()
     private var zoom = 1f
 
@@ -39,6 +86,8 @@ internal class GalleryPhotoView(context: Context) : ImageView(context) {
                     }
 
                     override fun onDoubleTap(e: MotionEvent): Boolean {
+                        // Rapid edge taps should step through multiple photos.
+                        if (browse?.atEdge == true || drawable == null) return false
                         doubleTap = PointF(e.x, e.y)
                         return true
                     }
@@ -48,6 +97,14 @@ internal class GalleryPhotoView(context: Context) : ImageView(context) {
 
     init {
         scaleType = ScaleType.MATRIX
+    }
+
+    fun showPhoto(title: String, bitmap: Bitmap?) {
+        contentDescription = title
+        zoom = 1f
+        centerX = .5f
+        centerY = .5f
+        setImageBitmap(bitmap)
     }
 
     override fun setImageBitmap(bm: Bitmap?) {
@@ -62,10 +119,30 @@ internal class GalleryPhotoView(context: Context) : ImageView(context) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (drawable == null) return false
+        if (drawable == null && navigate == null) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN ->
+                browse =
+                    if (navigate != null && zoom == 1f)
+                        PhotoGesture(e.x, e.y, width, slop, swipeDistance)
+                    else null
+            MotionEvent.ACTION_MOVE -> browse?.let { touch ->
+                touch.move(e.x, e.y)
+                dragPhoto?.invoke(touch.offset)
+                if (touch.committed) {
+                    // Finish once, even if the finger keeps moving before it lifts.
+                    browse = null
+                    navigate?.let { touch.finish(it) }
+                }
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                if (browse != null) dragPhoto?.invoke(0f)
+                browse = null
+            }
+        }
         // Apply simultaneous pan and zoom together so we only clamp to the edges once.
         gestures.onTouchEvent(e)
-        if (e.pointerCount == 2) {
+        if (drawable != null && e.pointerCount == 2) {
             // Track short pinches below the system scale detector's minimum span.
             val dx = e.getX(1) - e.x
             val dy = e.getY(1) - e.y
@@ -74,8 +151,18 @@ internal class GalleryPhotoView(context: Context) : ImageView(context) {
                 zoomAt(e.x + dx / 2, e.y + dy / 2, zoom * (distance / span))
             span = distance
         } else span = 0f
-        if (doubleTap != null) return performClick()
+        if (doubleTap != null) {
+            browse = null
+            return performClick()
+        }
         if (drag.x != 0f || drag.y != 0f) position(drag.x, drag.y)
+        if (e.actionMasked == MotionEvent.ACTION_UP) {
+            browse?.let { touch ->
+                touch.move(e.x, e.y)
+                navigate?.let { if (!touch.finish(it)) dragPhoto?.invoke(0f) }
+            }
+            browse = null
+        }
         return true
     }
 

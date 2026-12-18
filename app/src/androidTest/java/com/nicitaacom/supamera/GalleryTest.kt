@@ -14,6 +14,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
 import java.io.File
@@ -113,9 +114,13 @@ class GalleryTest : InstrumentationTestCase() {
         )
     }
 
-    private fun sampleImage(dest: Destination, size: Int = 512): Uri {
+    private fun sampleImage(
+        dest: Destination,
+        size: Int = 512,
+        color: Int = Color.rgb(40, 61, 73),
+    ): Uri {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        bmp.eraseColor(Color.rgb(40, 61, 73))
+        bmp.eraseColor(color)
         return try {
             Library(ctx).write(dest, "jpg") {
                 check(bmp.compress(Bitmap.CompressFormat.JPEG, 96, it))
@@ -199,6 +204,7 @@ class GalleryTest : InstrumentationTestCase() {
 
     fun testPinchPhoto() = ui {
         val view = GalleryPhotoView(ctx)
+        view.navigate = { _, _ -> fail("Pinching, panning or zooming changed photos") }
         val unit = ctx.dp(30)
         view.layout(0, 0, 12 * unit, 9 * unit)
         view.setImageBitmap(Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888))
@@ -290,6 +296,123 @@ class GalleryTest : InstrumentationTestCase() {
             .decorView
             .findViewsWithText(matches, name, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
         return matches.singleOrNull { it.contentDescription == name }
+    }
+
+    private var down = 0L
+
+    private fun View.touch(action: Int, x: Float) {
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) down = now
+        val event = MotionEvent.obtain(down, now, action, x * width, height / 2f, 0)
+        try {
+            assertTrue(dispatchTouchEvent(event))
+        } finally {
+            event.recycle()
+        }
+    }
+
+    private fun View.tap(x: Float) {
+        touch(MotionEvent.ACTION_DOWN, x)
+        touch(MotionEvent.ACTION_UP, x)
+    }
+
+    fun testPhotoNavigation() {
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val photos = mutableListOf<Item>()
+        try {
+            repeat(3) { i ->
+                val name = "browse-$i-" + System.nanoTime()
+                val dest = Destination(name, "DCIM/Supamera/Photos/", "({n})", false)
+                val color = listOf(Color.RED, Color.GREEN, Color.BLUE)[i]
+                photos.add(Item(sampleImage(dest, 200 + i, color), name, false, 0, dest.directory))
+            }
+            val clip = Item(Uri.EMPTY, "clip", true, 0)
+            ui {
+                a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                a.showMedia(photos[1], gallery = listOf(photos[0], clip, photos[1], photos[2]))
+            }
+            lateinit var pages: FrameLayout
+            lateinit var view: GalleryPhotoView
+            fun expect(index: Int) {
+                await("photo $index") {
+                    view = a.viewer?.control(photos[index].title) as? GalleryPhotoView
+                        ?: return@await false
+                    pages = view.parent as FrameLayout
+                    val bitmap = (view.drawable as? BitmapDrawable)?.bitmap
+                    view.isShown && view.height > view.width && view.width > 0 &&
+                        view.scrollX == 0 && bitmap?.width == 200 + index
+                }
+            }
+            expect(1)
+            // Hold a short drag. The neighboring photo should already be visible.
+            ui {
+                pages.touch(MotionEvent.ACTION_DOWN, .5f)
+                pages.touch(MotionEvent.ACTION_MOVE, .58f)
+                assertEquals(-.08f * pages.width, view.scrollX.toFloat(), 1f)
+            }
+            await("neighbor while dragging") {
+                val row = Bitmap.createBitmap(pages.width, 1, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(row)
+                canvas.translate(0f, -pages.height / 2f)
+                pages.draw(canvas)
+                Color.blue(row.getPixel(pages.width / 25, 0)) > 200 &&
+                    Color.green(row.getPixel(pages.width / 2, 0)) > 200
+            }
+            ui { pages.touch(MotionEvent.ACTION_UP, .58f) }
+            expect(1)
+            ui {
+                pages.touch(MotionEvent.ACTION_DOWN, .5f)
+                pages.touch(MotionEvent.ACTION_MOVE, .4f)
+                pages.touch(MotionEvent.ACTION_CANCEL, .4f)
+            }
+            expect(1)
+            ui {
+                pages.touch(MotionEvent.ACTION_DOWN, .25f)
+                pages.touch(MotionEvent.ACTION_MOVE, .35f)
+                assertEquals(-.1f * pages.width, view.scrollX.toFloat(), 1f)
+                pages.touch(MotionEvent.ACTION_MOVE, .55f)
+            }
+            // A long drag completes before ACTION_UP and cannot skip a second photo.
+            expect(2)
+            ui {
+                pages.touch(MotionEvent.ACTION_UP, .8f)
+                pages.tap(.95f) // Already at the end.
+                pages.tap(.05f)
+                pages.tap(.05f)
+                assertEquals(0, view.scrollX)
+            }
+            expect(0)
+            ui {
+                pages.tap(.05f)
+                pages.touch(MotionEvent.ACTION_DOWN, .25f)
+                pages.touch(MotionEvent.ACTION_MOVE, .75f)
+                assertTrue(view.scrollX > 0)
+            }
+            expect(1)
+            ui {
+                pages.touch(MotionEvent.ACTION_MOVE, .95f)
+                pages.touch(MotionEvent.ACTION_UP, .95f)
+                assertEquals(photos[1].title, view.contentDescription)
+                pages.touch(MotionEvent.ACTION_DOWN, .75f)
+                pages.touch(MotionEvent.ACTION_MOVE, .65f)
+                assertEquals(.1f * pages.width, view.scrollX.toFloat(), 1f)
+                pages.touch(MotionEvent.ACTION_MOVE, .25f)
+                assertTrue(view.scrollX < 0)
+                pages.touch(MotionEvent.ACTION_UP, .25f)
+                pages.tap(.95f)
+                assertEquals(0, view.scrollX)
+            }
+            expect(1)
+        } finally {
+            ui {
+                a.viewer?.dismiss()
+                a.finish()
+            }
+            photos.forEach { removeTestRow(it.uri) }
+        }
     }
 
     fun testResumeAfterViewer() {
@@ -443,7 +566,12 @@ class GalleryTest : InstrumentationTestCase() {
             assertTrue(Color.green(output.getPixel(400, 400)) > 68)
             output.recycle()
             report("Enhanced copy saved at source size next to unchanged original")
-            open(photos, copy.uri)
+            // Navigate from the original to the newer copy before deleting it.
+            open(photos, uri)
+            val original = lib.items().single { it.uri == uri }
+            await("original") { a.viewer?.control(original.title)?.isShown == true }
+            ui { a.viewer!!.control(original.title)!!.tap(.05f) }
+            await("copy") { a.viewer?.control(copy.title)?.isShown == true }
             click("Delete")
             click("Cancel", sheet())
             assertTrue(lib.items().any { it.uri == copy.uri })

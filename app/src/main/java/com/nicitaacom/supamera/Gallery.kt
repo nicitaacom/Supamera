@@ -217,7 +217,7 @@ private fun MainActivity.galleryGrid(
     }
     list.setOnItemClickListener { _, _, i, _ ->
         items.getOrNull(i)?.let { item ->
-            showMedia(item, trash) {
+            showMedia(item, trash, items, { thumbs.get(it.uri) }) {
                 if (d.isShowing) reload()
                 changed()
             }
