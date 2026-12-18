@@ -88,10 +88,11 @@ fun MainActivity.gallery() {
     d.open()
 }
 
-private fun MainActivity.galleryGrid(
+internal fun MainActivity.galleryGrid(
     d: Sheet,
     trash: Boolean,
     changed: () -> Unit = {},
+    loadItems: () -> List<Item> = { Library(this).items(5000, trash) },
 ): () -> Unit {
     val list =
         GridView(this).apply {
@@ -103,6 +104,15 @@ private fun MainActivity.galleryGrid(
         }
     d.body.add(list, MATCH, 340)
     val state = d.note("Loading…")
+    val empty =
+        if (trash) null
+        else row(true).apply {
+            visibility = View.GONE
+            pad(0, 24)
+            add(ImageView(context).apply { setImageResource(R.drawable.empty_gallery) })
+            add(label("No images or videos", 17f, WHITE, true), gap = 10)
+            d.body.add(this, MATCH, WRAP)
+        }
     var items = emptyList<Item>()
     val thumbs = android.util.LruCache<android.net.Uri, Bitmap>(24)
     val requests = mutableSetOf<android.os.CancellationSignal>()
@@ -199,18 +209,21 @@ private fun MainActivity.galleryGrid(
     fun reload() {
         if (io.isShutdown) return
         io.execute {
-            val result = runCatching { Library(this).items(5000, trash) }
+            val result = runCatching(loadItems)
             main.post {
                 if (!d.isShowing) return@post
                 items = result.getOrDefault(emptyList())
-                state.text =
+                val message =
                     when {
                         result.isFailure -> "Could not load these items. Reopen to retry."
-                        trash -> "Trash is empty."
-                        else -> "Your photos and rendered videos will appear here."
+                        trash && items.isEmpty() -> "Trash is empty."
+                        else -> ""
                     }
                 list.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
-                state.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                state.text = message
+                state.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
+                empty?.visibility =
+                    if (result.isSuccess && items.isEmpty()) View.VISIBLE else View.GONE
                 adapter.notifyDataSetChanged()
             }
         }

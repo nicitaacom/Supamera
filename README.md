@@ -69,6 +69,8 @@ Supamera opens the live camera with the Natural look by default and remembers sa
 
 ## Gallery
 
+When the gallery is empty, a [photo and film illustration](art/empty-gallery.svg) appears above **No images or videos**. You can still import a file or open **Trash** to restore one.
+
 Tap the right edge of the viewer for the next photo or the left edge for the previous one. Taps switch instantly. Drag right or left and the photos follow your finger. A short drag springs back. Drag about a fifth of the way across the screen to switch photos before you lift your finger. Browsing follows the grid order, skips videos and stops at the first and last photos.
 
 Spread two fingers to zoom in up to 6×. While zoomed in, drag with one finger to look around. Pinch back to fit the whole photo and resume browsing. Double-tap away from the edges to zoom in, then double-tap again to reset. Switching between **Original** and **Enhanced** keeps the same area in view.

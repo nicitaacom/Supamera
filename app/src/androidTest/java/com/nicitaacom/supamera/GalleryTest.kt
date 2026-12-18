@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.Switch
+import android.widget.TextView
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
@@ -315,6 +316,47 @@ class GalleryTest : InstrumentationTestCase() {
     private fun View.tap(x: Float) {
         touch(MotionEvent.ACTION_DOWN, x)
         touch(MotionEvent.ACTION_UP, x)
+    }
+
+    private fun Sheet.emptyMessage(): TextView? {
+        val matches = arrayListOf<View>()
+        body.findViewsWithText(matches, "No images or videos", View.FIND_VIEWS_WITH_TEXT)
+        return matches.singleOrNull() as? TextView
+    }
+
+    fun testEmptyGallery() {
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        lateinit var gallery: Sheet
+        try {
+            ui {
+                gallery = a.sheet("Gallery")
+                a.galleryGrid(gallery, false, loadItems = { emptyList() })
+                gallery.open()
+            }
+            await("empty gallery") { gallery.emptyMessage()?.width?.let { it > 0 } == true }
+            ui {
+                val message = gallery.emptyMessage()!!
+                val parent = message.parent as android.view.ViewGroup
+                val illustration = parent.getChildAt(0) as ImageView
+                assertTrue(illustration.isShown && illustration.bottom < message.top)
+                assertNotNull(illustration.drawable)
+                val image = Bitmap.createBitmap(parent.width, parent.height, Bitmap.Config.ARGB_8888)
+                image.eraseColor(PANEL)
+                parent.draw(Canvas(image))
+                File(ctx.cacheDir, "layout-empty-gallery.png").outputStream().use {
+                    image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                image.recycle()
+            }
+        } finally {
+            ui {
+                gallery.dismiss()
+                a.finish()
+            }
+        }
     }
 
     fun testPhotoNavigation() {
