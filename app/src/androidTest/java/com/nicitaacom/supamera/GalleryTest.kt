@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.*
 import android.graphics.drawable.BitmapDrawable
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -121,8 +122,9 @@ class GalleryTest : InstrumentationTestCase() {
         dest: Destination,
         size: Int = 512,
         color: Int = Color.rgb(40, 61, 73),
+        height: Int = size,
     ): Uri {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(size, height, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(color)
         return try {
             Library(ctx).write(dest, "jpg") {
@@ -317,6 +319,116 @@ class GalleryTest : InstrumentationTestCase() {
     private fun View.tap(x: Float) {
         touch(MotionEvent.ACTION_DOWN, x)
         touch(MotionEvent.ACTION_UP, x)
+    }
+
+    fun testSameEdgeAcrossPhotoShapes() {
+        val a =
+            instrumentation.startActivitySync(
+                Intent(ctx, LayoutActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as LayoutActivity
+        val files = mutableListOf<File>()
+        fun photo(w: Int, h: Int, rotate: Boolean = false): Item {
+            val file = File.createTempFile("orientation-", ".jpg", ctx.cacheDir)
+            files.add(file)
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.BLUE)
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+            bitmap.recycle()
+            if (rotate) {
+                ExifInterface(file).apply {
+                    setAttribute(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_ROTATE_90.toString(),
+                    )
+                    saveAttributes()
+                }
+            }
+            return Item(Uri.fromFile(file), file.name, false, 0)
+        }
+        val landscape = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        val portrait = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        try {
+            val tall = photo(600, 800)
+            val wide = photo(800, 600)
+            val rotated = photo(800, 600, rotate = true)
+            val square = photo(600, 600)
+            val photos = listOf(tall, wide, rotated, square)
+            fun expect(item: Item) {
+                await("loaded ${item.title}") {
+                    val view =
+                        a.viewer?.control(item.title) as? GalleryPhotoView ?: return@await false
+                    val drawable = view.drawable as? BitmapDrawable ?: return@await false
+                    if (drawable.bitmap == null || !view.isLaidOut || view.isLayoutRequested)
+                        return@await false
+                    assertEquals(ActivityInfo.SCREEN_ORIENTATION_LOCKED, a.requestedOrientation)
+                    val bounds = RectF(drawable.bounds)
+                    view.imageMatrix.mapRect(bounds)
+                    if (item == tall || item == rotated) {
+                        assertTrue(bounds.height() > bounds.width())
+                        if (view.height > view.width)
+                            assertEquals(view.width.toFloat(), bounds.width(), 1f)
+                    }
+                    true
+                }
+            }
+            for (orientation in listOf(portrait, landscape)) {
+                ui { a.requestedOrientation = orientation }
+                await("starting orientation") {
+                    a.window.decorView.run {
+                        width > 0 && height > 0 && (width > height) == (orientation == landscape)
+                    }
+                }
+                ui { a.showMedia(tall, gallery = photos) }
+                expect(tall)
+                // Reuse the same window coordinates even if the next photo has a different shape.
+                val edge = IntArray(2)
+                var angle = 0
+                ui {
+                    val view = a.viewer!!.control(tall.title)!!
+                    view.getLocationInWindow(edge)
+                    edge[0] += view.width - a.dp(16)
+                    edge[1] += view.height / 2
+                    angle = a.displayDegrees
+                }
+                for (next in photos.drop(1)) {
+                    ui {
+                        val now = SystemClock.uptimeMillis()
+                        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                            val e = MotionEvent.obtain(
+                                now, now, action, edge[0].toFloat(), edge[1].toFloat(), 0,
+                            )
+                            try {
+                                assertTrue(a.viewer!!.dispatchTouchEvent(e))
+                            } finally {
+                                e.recycle()
+                            }
+                        }
+                    }
+                    expect(next)
+                    ui { assertEquals(angle, a.displayDegrees) }
+                }
+                ui { a.viewer!!.dismiss() }
+                await("restored orientation") {
+                    a.viewer == null && a.requestedOrientation == orientation
+                }
+            }
+            ui {
+                a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                a.showMedia(tall)
+            }
+            expect(tall)
+            ui { a.viewer!!.dismiss() }
+            await("camera rotation restored") {
+                a.viewer == null &&
+                    a.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            }
+        } finally {
+            ui {
+                a.viewer?.dismiss()
+                a.finish()
+            }
+            files.forEach { it.delete() }
+        }
     }
 
     private fun Sheet.emptyMessage(): TextView? {
@@ -533,7 +645,7 @@ class GalleryTest : InstrumentationTestCase() {
                 val dest =
                     Destination("browse-$i-" + System.nanoTime(), "DCIM/Supamera/", "({n})", false)
                 created +=
-                    if (i % 2 == 0) sampleImage(dest, 200 + i)
+                    if (i % 2 == 0) sampleImage(dest, 200 + i, height = 300)
                     else library.write(dest, "mp4") { out ->
                         clip.inputStream().use { it.copyTo(out) }
                     }
@@ -546,6 +658,7 @@ class GalleryTest : InstrumentationTestCase() {
             lateinit var grid: GridView
             ui {
                 a.prefs.skipDeleteConfirmation = true
+                a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                 a.galleryGrid(gallery, false, loadItems = ::remaining)
                 grid = gallery.body.getChildAt(0) as GridView
                 gallery.open()
@@ -566,6 +679,10 @@ class GalleryTest : InstrumentationTestCase() {
                     }
                 }
                 ui {
+                    val expected =
+                        if (initial[i].video) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                        else ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                    assertEquals(expected, a.requestedOrientation)
                     assertTrue(viewer.control("Close")!!.isEnabled)
                     assertTrue(viewer.control("Delete")!!.performClick())
                 }

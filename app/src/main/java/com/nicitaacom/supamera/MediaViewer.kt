@@ -4,6 +4,7 @@ package com.nicitaacom.supamera
 
 import android.animation.ValueAnimator
 import android.app.Dialog
+import android.content.pm.ActivityInfo
 import android.graphics.*
 import android.text.TextUtils
 import android.view.*
@@ -45,6 +46,7 @@ private class MediaViewer(
     private val previews = mutableMapOf<Item, Bitmap?>()
     private var decoding = false
     private var video: VideoView? = null
+    private var orientationBeforePhotos: Int? = null
     private val title = host.label(item.title, 15f, WHITE, true)
     private val info = host.label("", 13f, DIM)
     private val controls = host.row()
@@ -101,7 +103,10 @@ private class MediaViewer(
             previews.clear()
             image.setImageDrawable(null)
             neighbor.setImageDrawable(null)
-            if (host.viewer === this) host.viewer = null
+            if (host.viewer === this) {
+                host.viewer = null
+                restoreOrientation()
+            }
         }
         show()
         host.viewer = this
@@ -118,6 +123,7 @@ private class MediaViewer(
         video = null
         item = selected
         if (item.video) {
+            restoreOrientation()
             frame.removeAllViews()
             photos = emptyList()
             previews.clear()
@@ -137,6 +143,12 @@ private class MediaViewer(
             toolbar()
         } else {
             if (image.parent == null) {
+                // "I tap on right side of the phone to change image
+                // it suddenly rotates screen
+                // it's no way for me to tap for next image"
+                // Lock once so the right edge stays under the same finger.
+                orientationBeforePhotos = host.requestedOrientation
+                host.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
                 frame.removeAllViews()
                 frame.place(neighbor, MATCH, MATCH)
                 frame.place(image, MATCH, MATCH)
@@ -171,6 +183,12 @@ private class MediaViewer(
     }
 
     private fun preview(i: Int) = previews[photos[i]] ?: thumbnail(photos[i])
+
+    private fun restoreOrientation() {
+        val previous = orientationBeforePhotos ?: return
+        orientationBeforePhotos = null
+        if (!host.isFinishing && !host.isDestroyed) host.requestedOrientation = previous
+    }
 
     // Keep only the current photo and its two neighbors. Recheck the selection
     // between decodes so fast swipes never queue a backlog of obsolete photos.
