@@ -120,7 +120,7 @@ class Library(val ctx: Context) {
             .take(limit)
     }
 
-    // Only the confirmed, published Supamera item can change state. No permanent delete.
+    // Only the selected, published Supamera item can change state. No permanent delete.
     internal fun setTrashed(item: Item, trash: Boolean) {
         require(item.directory?.startsWith("DCIM/Supamera/") == true)
         val collection = if (item.video) clips else images

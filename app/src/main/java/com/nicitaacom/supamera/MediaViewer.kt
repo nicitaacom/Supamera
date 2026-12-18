@@ -278,11 +278,15 @@ private class MediaViewer(
             dismiss()
             host.editMedia(item, changed)
         }
-        if (item.directory != null) action("Delete", "trash", 0xffff7770.toInt()) { confirmTrash() }
+        if (item.directory != null) action("Delete", "trash", 0xffff7770.toInt()) { delete() }
     }
 
-    private fun confirmTrash() {
+    private fun delete() {
         video?.pause()
+        if (host.prefs.skipDeleteConfirmation) {
+            move(true)
+            return
+        }
         val sheet = host.sheet("Move to Trash?")
         sheet.note(item.title)
         sheet.note("Restore it from Gallery → Trash before Android removes it automatically.")

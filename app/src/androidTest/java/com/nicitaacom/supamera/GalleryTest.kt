@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
+import android.widget.Switch
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
@@ -481,6 +482,16 @@ class GalleryTest : InstrumentationTestCase() {
         val panel =
             MainActivity::class.java.getDeclaredField("panelNow").apply { isAccessible = true }
         fun sheet() = panel.get(a) as Sheet
+        fun skipConfirmation(enabled: Boolean) {
+            a.settingsMenu()
+            val settings = sheet()
+            val toggle = settings.control("Skip delete confirmation") as Switch
+            assertEquals(Settings(ctx).skipDeleteConfirmation, toggle.isChecked)
+            if (toggle.isChecked != enabled) toggle.performClick()
+            assertEquals(enabled, toggle.isChecked)
+            assertEquals(enabled, Settings(ctx).skipDeleteConfirmation)
+            settings.dismiss()
+        }
         fun grid(d: Sheet) =
             (0 until d.body.childCount)
                 .map { d.body.getChildAt(it) }
@@ -532,6 +543,7 @@ class GalleryTest : InstrumentationTestCase() {
             )
         val uri = sampleImage(dest, 2112)
         val created = mutableSetOf(uri)
+        val previousSkip = a.prefs.skipDeleteConfirmation
         lateinit var gallery: Sheet
         lateinit var photos: GridView
         try {
@@ -539,6 +551,8 @@ class GalleryTest : InstrumentationTestCase() {
             val before = data()
             ui {
                 a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                skipConfirmation(true)
+                skipConfirmation(false)
                 a.gallery()
                 gallery = sheet()
                 photos = grid(gallery)
@@ -612,6 +626,19 @@ class GalleryTest : InstrumentationTestCase() {
             ui {
                 bin.dismiss()
                 gallery.dismiss()
+                skipConfirmation(true)
+                a.gallery()
+                gallery = sheet()
+                photos = grid(gallery)
+            }
+            open(photos, copy.uri)
+            click("Delete")
+            await("direct move to Trash") { a.viewer == null && index(photos, copy.uri) == null }
+            assertSame(gallery, sheet())
+            assertTrue(lib.items(trash = true).any { it.uri == copy.uri })
+            assertTrue(before.contentEquals(data()))
+            ui {
+                gallery.dismiss()
                 a.showMedia(Item(uri, "Import", false, 0))
             }
             await("import viewer") { a.viewer?.control("AI Enhance")?.isEnabled == true }
@@ -619,9 +646,10 @@ class GalleryTest : InstrumentationTestCase() {
                 assertNull(a.viewer!!.control("Delete"))
                 assertNotNull(a.viewer!!.control("Edit copy"))
             }
-            report("Confirmed Delete, cancel, Trash, Restore and read-only import")
+            report("Checked both confirmation settings, Cancel, Trash, Restore and read-only import")
         } finally {
             ui {
+                a.prefs.skipDeleteConfirmation = previousSkip
                 a.viewer?.dismiss()
                 (panel.get(a) as? Dialog)?.dismiss()
                 runCatching { gallery.dismiss() }

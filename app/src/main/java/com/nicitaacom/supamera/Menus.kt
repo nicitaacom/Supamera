@@ -254,6 +254,13 @@ fun MainActivity.settingsMenu() {
         d.dismiss()
         lookMenu()
     }
+    d.section("Gallery")
+    d.toggle("Skip delete confirmation", p.skipDeleteConfirmation) {
+        p.skipDeleteConfirmation = it
+    }
+    d.note(
+        "When on, Delete moves photos and videos straight to Trash. Restore them from Gallery → Trash."
+    )
     d.section("Image")
     d.toggle("Adaptive contrast & metering", p.smart) {
         p.smart = it

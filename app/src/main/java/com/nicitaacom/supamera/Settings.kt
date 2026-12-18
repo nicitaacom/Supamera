@@ -153,6 +153,7 @@ class Settings(context: Context) {
     var duplicate by Setting("({n})")
     var prefix by Setting(false)
     var folders by Setting(true)
+    var skipDeleteConfirmation by Setting(false)
     var smart by Setting(true)
     var grid by Setting(false)
     var horizon by Setting(false)

@@ -77,7 +77,7 @@ Open a photo and tap **AI Enhance**. Switch between **Original** and **Enhanced*
 
 The app estimates scene brightness and grain. A small neural network on the phone’s GPU uses neighboring pixels to reduce noise and preserve edges. The app adjusts shadows, highlights and color based on the scene. The model ships with Supamera and runs offline without an API key, network requests or downloads. It was [trained on synthetic examples](tools/train_enhance.py). It can soften fine textures or change intentional film grain. Compare the result before saving.
 
-Open a Supamera photo or video and tap **Delete → Move to Trash**. To undo, open **Gallery → Trash**, select the item and tap **Restore**. Supamera displays the expiration date when [Android provides one](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_EXPIRES). Android manages removal after expiration. Only the selected file moves. Imported originals are read-only.
+Open a Supamera photo or video and tap **Delete → Move to Trash**. To skip the prompt, turn on **Settings → Gallery → Skip delete confirmation**. This is off by default. Either way, you can open **Gallery → Trash**, select the item and tap **Restore**. Supamera displays the expiration date when [Android provides one](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_EXPIRES). Android manages removal after expiration. Only the selected file moves. Imported originals are read-only.
 
 ## Night
 
