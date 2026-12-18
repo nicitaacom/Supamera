@@ -496,12 +496,28 @@ class Sheet(
         return tv
     }
 
-    fun button(text: String, highlight: Boolean = false, click: () -> Unit) {
+    private fun buttonView(text: String, highlight: Boolean, click: () -> Unit): TextView {
         val bg = if (highlight) color else season.surface()
         val v = host.chip(text, if (highlight) contrast(bg) else WHITE, bg, 14f, click)
         v.background = host.round(bg, 14)
         v.decorate(season, Trim.PLATE, text.hashCode())
-        body.add(v, MATCH, 46, gap = 8)
+        return v
+    }
+
+    fun button(text: String, highlight: Boolean = false, click: () -> Unit) {
+        body.add(buttonView(text, highlight, click), MATCH, 46, gap = 8)
+    }
+
+    fun confirmButtons(text: String, confirm: () -> Unit) {
+        val actions = host.row().apply { minimumHeight = host.dp(48) }
+        val cancel = buttonView("Cancel", false) { dismiss() }
+        val accept = buttonView(text, true) {
+            dismiss()
+            confirm()
+        }
+        actions.add(cancel, 0, MATCH, 1f)
+        actions.add(accept, 0, MATCH, 1.3f, gap = 8)
+        body.add(actions, MATCH, WRAP, gap = 8)
     }
 
     fun line(text: String, value: String = "", click: (TextView) -> Unit): TextView {

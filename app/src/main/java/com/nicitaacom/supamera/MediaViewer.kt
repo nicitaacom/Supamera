@@ -286,11 +286,7 @@ private class MediaViewer(
         val sheet = host.sheet("Move to Trash?")
         sheet.note(item.title)
         sheet.note("Restore it from Gallery → Trash before Android removes it automatically.")
-        sheet.button("Move to Trash", true) {
-            sheet.dismiss()
-            if (isShowing) move(true)
-        }
-        sheet.button("Cancel") { sheet.dismiss() }
+        sheet.confirmButtons("Move to Trash") { if (isShowing) move(true) }
         sheet.open()
     }
 

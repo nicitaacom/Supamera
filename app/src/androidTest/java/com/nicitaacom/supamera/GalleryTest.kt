@@ -507,6 +507,22 @@ class GalleryTest : InstrumentationTestCase() {
             }
             ui { check((d ?: a.viewer)!!.control(name)!!.performClick()) }
         }
+        fun confirm(action: String) {
+            click("Delete")
+            val dialog = sheet()
+            await("Trash buttons") {
+                val cancel = dialog.control("Cancel")!!
+                val move = dialog.control("Move to Trash")!!
+                if (cancel.width == 0 || move.width == 0) return@await false
+                assertSame(cancel.parent, move.parent)
+                assertEquals(cancel.top, move.top)
+                assertEquals(cancel.bottom, move.bottom)
+                assertTrue(cancel.right < move.left)
+                assertTrue(move.height >= a.dp(48))
+                true
+            }
+            click(action, dialog)
+        }
         val dest =
             Destination(
                 "gallery-actions-" + System.nanoTime(),
@@ -572,11 +588,11 @@ class GalleryTest : InstrumentationTestCase() {
             await("original") { a.viewer?.control(original.title)?.isShown == true }
             ui { a.viewer!!.control(original.title)!!.tap(.05f) }
             await("copy") { a.viewer?.control(copy.title)?.isShown == true }
-            click("Delete")
-            click("Cancel", sheet())
+            confirm("Cancel")
             assertTrue(lib.items().any { it.uri == copy.uri })
-            click("Delete")
-            click("Move to Trash", sheet())
+            ui { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            await("portrait") { a.viewer!!.window!!.decorView.run { height > width } }
+            confirm("Move to Trash")
             await("grid removal") { a.viewer == null && index(photos, copy.uri) == null }
             assertTrue(lib.items(trash = true).any { it.uri == copy.uri })
             click("Trash", gallery)
