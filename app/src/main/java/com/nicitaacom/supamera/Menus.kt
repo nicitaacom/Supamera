@@ -392,8 +392,6 @@ fun MainActivity.namingMenu() {
     d.section("Duplicates")
     val dup = d.input(p.duplicate, "({n})")
     d.note("Use {n} for the counter. Try ({n}) or #{n}.")
-    var before = p.prefix
-    var folders = p.folders
     val demo = d.note("").apply { setTextColor(accent) }
     fun update() {
         val f = route().plan.output
@@ -405,8 +403,8 @@ fun MainActivity.namingMenu() {
                 f.fps,
                 "${f.height}p",
             )
-        val path = "DCIM/Supamera/Videos/" + if (folders) "${safePart(p.look.name)}/" else ""
-        demo.text = path + "\n" + numbered(base, "mp4", 1, dup.text.toString(), before)
+        val path = "DCIM/Supamera/Videos/" + if (p.folders) "${safePart(p.look.name)}/" else ""
+        demo.text = path + "\n" + numbered(base, "mp4", 1, dup.text.toString(), p.prefix)
     }
     val listener =
         object : TextWatcher {
@@ -421,20 +419,19 @@ fun MainActivity.namingMenu() {
     template.addTextChangedListener(listener)
     dup.addTextChangedListener(listener)
     update()
-    d.toggle("Put counter first", before) {
-        before = it
+    // Switches apply at once, as in every other menu. Save is for the text fields.
+    d.toggle("Put counter first", p.prefix) {
+        p.prefix = it
         update()
     }
-    d.toggle("Subfolders by preset", folders) {
-        folders = it
+    d.toggle("Subfolders by preset", p.folders) {
+        p.folders = it
         update()
     }
     d.note("Photos and videos always have separate folders under DCIM/Supamera.")
     d.button("Save", true) {
         p.template = template.text.toString().trim().ifEmpty { DEFAULT_NAME }
         p.duplicate = dup.text.toString().trim().take(24).ifEmpty { "({n})" }
-        p.prefix = before
-        p.folders = folders
         d.dismiss()
     }
     d.open()

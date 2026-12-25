@@ -48,7 +48,13 @@ data class Item(
 internal fun Settings.enhancedDestination(item: Item): Destination {
     val dir = item.directory ?: return destination(false, Look("Enhanced"), 0, "photo")
     val name = safePart(item.title.substringBeforeLast('.'))
-    return Destination("$name - Enhanced", dir, duplicate, prefix)
+    // A copy of an older photo would otherwise bring its preset folder back.
+    return Destination(
+        "$name - Enhanced",
+        if (folders) dir else "DCIM/Supamera/Photos/",
+        duplicate,
+        prefix,
+    )
 }
 
 class Library(val ctx: Context) {
