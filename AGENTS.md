@@ -29,8 +29,8 @@ and the name Supamera.
 | Package | Role | What to do |
 | --- | --- | --- |
 | `com.nicitaacom.supamera.next` | Daily Supamera | Update this one |
-| `com.nicitaacom.supamera` | First Supamera. Its signing key is lost, without a backup | Leave it disabled |
-| `com.nicitaacom.supamera.debug` | Supamera Lab | Leave it disabled |
+| `com.nicitaacom.supamera` | First Supamera. Its signing key is lost, without a backup | Deleted on 2026-12-25. Never install it again |
+| `com.nicitaacom.supamera.debug` | Supamera Lab | Deleted on 2026-12-25. Never install it again |
 | `com.nicitaacom.supamera.lab` | Your own test copy | Uninstall it when the tests end |
 
 - Never leave a second icon on the phone or change the name Supamera unless
