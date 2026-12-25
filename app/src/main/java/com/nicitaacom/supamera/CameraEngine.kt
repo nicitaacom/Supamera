@@ -631,11 +631,11 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 if ((c[C.CONTROL_MAX_REGIONS_AE] ?: 0) > 0) set(Rq.CONTROL_AE_REGIONS, region)
                 if ((c[C.CONTROL_MAX_REGIONS_AF] ?: 0) > 0) set(Rq.CONTROL_AF_REGIONS, region)
             }
-            if (
-                prefs.noise in
-                    (c[C.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES] ?: intArrayOf())
-            )
-                set(Rq.NOISE_REDUCTION_MODE, prefs.noise)
+            // Fast keeps the viewfinder smooth. A still has time for the best filter.
+            val filters = c[C.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES] ?: intArrayOf()
+            val best = Rq.NOISE_REDUCTION_MODE_HIGH_QUALITY
+            val noise = if (photo && prefs.noise > 0 && best in filters) best else prefs.noise
+            if (noise in filters) set(Rq.NOISE_REDUCTION_MODE, noise)
             // Let the renderer control edge contrast. Vendor sharpening can
             // outline plates and text even with a completely neutral look.
             if (lens.canDisableEdges) set(Rq.EDGE_MODE, Rq.EDGE_MODE_OFF)
