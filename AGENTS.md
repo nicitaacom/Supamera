@@ -33,6 +33,12 @@ and the name Supamera.
 - Never leave a second icon on the phone or change the name Supamera unless
   the user asks. If an update seems to need either, explain why in simple
   words and wait for the answer.
+- Always replace the installed version with the new one: `install -r`, nothing
+  else. That keeps the icon in its place in the bottom bar, left of the blue
+  camera icon. Never uninstall Supamera, because that removes the icon and a
+  new installation does not bring it back.
+- Do not tap, swipe or drag on the user's home screen. If the icon is missing
+  anyway, ask the user first.
 - The signing key is Android's `debug.keystore` in `~/.config/.android/`. Never
   delete, replace or share it. The key used before 1.0.17 is lost, which is why
   Supamera had to be installed from scratch on 2026-12-25.
