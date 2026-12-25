@@ -8,9 +8,10 @@ class Shot(val exposures: List<ByteArray>, val raw: File?, val iso: Int) {
         /** Bright scenes have almost no noise to average away. */
         fun exposuresFor(iso: Int) =
             when {
-                iso < 400 -> 1
-                iso < 1600 -> 4
-                else -> 6
+                iso < 200 -> 1
+                iso < 800 -> 4
+                iso < 1600 -> 6
+                else -> 9
             }
     }
 }

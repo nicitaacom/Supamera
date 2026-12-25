@@ -1,12 +1,15 @@
 package com.nicitaacom.supamera.photo
 
 import android.graphics.*
+import android.opengl.GLES30.glFinish
 import android.os.Bundle
 import android.os.SystemClock
 import android.test.InstrumentationTestCase
 import com.nicitaacom.supamera.Egl
 import com.nicitaacom.supamera.Frame
+import com.nicitaacom.supamera.shader
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.util.Random
 import kotlin.math.*
 
@@ -72,7 +75,8 @@ class PhotoCleanerPhoneTest : InstrumentationTestCase() {
         return BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())
     }
 
-    // Average error after removing the overall brightness change of the noise.
+    // Average error. The artificial noise also darkens the picture and lowers its contrast evenly.
+    // Averaging leaves that as it is, so take out the best matching brightness and contrast first.
     private fun error(a: Bitmap, b: Bitmap, area: Rect): Double {
         fun read(from: Bitmap) =
             IntArray(area.width() * area.height()).also {
@@ -80,9 +84,19 @@ class PhotoCleanerPhoneTest : InstrumentationTestCase() {
             }
         val p = read(a)
         val q = read(b)
-        val d = DoubleArray(p.size) { (Color.green(p[it]) - Color.green(q[it])).toDouble() }
-        val mean = d.average()
-        return sqrt(d.sumOf { (it - mean).pow(2) } / d.size)
+        val meanP = p.sumOf { Color.green(it) } / p.size.toDouble()
+        val meanQ = q.sumOf { Color.green(it) } / q.size.toDouble()
+        var both = 0.0
+        var square = 0.0
+        for (i in p.indices) {
+            both += (Color.green(p[i]) - meanP) * (Color.green(q[i]) - meanQ)
+            square += (Color.green(q[i]) - meanQ).pow(2)
+        }
+        val contrast = if (square > 0) both / square else 1.0
+        var sum = 0.0
+        for (i in p.indices)
+            sum += (Color.green(p[i]) - meanP - contrast * (Color.green(q[i]) - meanQ)).pow(2)
+        return sqrt(sum / p.size)
     }
 
     private fun clean(noisy: Bitmap, more: Sequence<Bitmap>): Bitmap {
@@ -132,6 +146,86 @@ class PhotoCleanerPhoneTest : InstrumentationTestCase() {
         wall.recycle()
     }
 
+    // Cleans twelve frames in a row and returns the last one.
+    private fun filmed(view: (Int) -> Bitmap): Bitmap {
+        val pixels = ByteBuffer.allocateDirect(SIDE * SIDE * 4)
+        var spent = 0L
+        Egl(background = true).use {
+            val cleaner = VideoCleaner(ctx, SIDE, SIDE)
+            val fresh = Frame(SIDE, SIDE)
+            var past = Frame(SIDE, SIDE, deep = true)
+            var clean = Frame(SIDE, SIDE, deep = true)
+            for (i in 0..11) {
+                val picture = view(i)
+                fresh.write(picture)
+                picture.recycle()
+                val start = SystemClock.elapsedRealtime()
+                cleaner.clean(fresh, past.takeIf { i > 0 }, clean)
+                glFinish()
+                spent += SystemClock.elapsedRealtime() - start
+                past = clean.also { clean = past }
+            }
+            val copy = ctx.shader("copy")
+            fresh.target()
+            copy.use()
+            copy.bind("frame", past.id)
+            copy.draw()
+            fresh.read(pixels)
+        }
+        report("${spent / 12} ms a frame")
+        return Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888).also {
+            it.copyPixelsFromBuffer(pixels)
+        }
+    }
+
+    // A pan with a hand that enters later. The last frame has to match a scene without noise.
+    fun testCleansVideo() {
+        fun view(i: Int) =
+            room(7f * i, -5f * i, hand = i > 7).let { Bitmap.createBitmap(it, 700, 1400, SIDE, SIDE) }
+        val truth = view(11)
+        val last = view(11).withNoise(12)
+        val out = filmed { view(it).withNoise(it + 1L) }
+        val wall = Rect(60, 60, 700, 1300)
+        val hand = Rect(900, 700, 1420, 1380)
+        val before = error(last, truth, wall)
+        val after = error(out, truth, wall)
+        report("Video noise %.2f -> %.2f".format(before, after))
+        val handBefore = error(last, truth, hand)
+        val handAfter = error(out, truth, hand)
+        report("Around the hand %.2f -> %.2f".format(handBefore, handAfter))
+        assertTrue(after < before * .6)
+        assertTrue(handAfter < handBefore)
+        listOf(truth, last, out).forEach { it.recycle() }
+    }
+
+    // Small light text on a dark page, filmed with a slow uneven pan and no noise at all.
+    fun testKeepsVideoText() {
+        fun view(i: Int): Bitmap {
+            val page = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(page)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 26f }
+            canvas.drawColor(Color.rgb(32, 32, 34))
+            paint.color = Color.rgb(205, 205, 205)
+            for (line in 0..45)
+                canvas.drawText(
+                    "$line What was the primary reason your team decided to cancel the plan?",
+                    40 + 3.3f * i,
+                    60 + 30f * line - 1.6f * i,
+                    paint,
+                )
+            return page
+        }
+        val truth = view(11)
+        val out = filmed(::view)
+        val area = Rect(120, 60, 1000, 1300)
+        val blank = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
+        val contrast = error(truth, blank, area)
+        val change = error(out, truth, area)
+        report("Text contrast %.1f, changed by %.2f".format(contrast, change))
+        assertTrue(change < contrast * .15)
+        listOf(truth, out, blank).forEach { it.recycle() }
+    }
+
     fun testDevelopsASmallPhoto() {
         val exposures =
             (0..5).map {
@@ -172,6 +266,7 @@ class PhotoCleanerPhoneTest : InstrumentationTestCase() {
     }
 
     private companion object {
+        const val SIDE = 1440
         const val W = 2448
         const val H = 3264
     }

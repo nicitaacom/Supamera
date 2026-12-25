@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.*
 import android.os.*
 import android.view.Surface
+import com.nicitaacom.supamera.photo.VideoCleaner
 import java.io.File
 import java.io.FileDescriptor
 import java.util.concurrent.Semaphore
@@ -181,8 +182,6 @@ class Movie(private val ctx: Context) {
             decoder = dec
             dec.configure(inputFmt, source, null, 0)
             dec.start()
-            var a = Frame(w, h)
-            var b = Frame(w, h)
             val motion by lazy(LazyThreadSafetyMode.NONE) { Motion(ctx, w, h) }
             val film = Film(ctx, learned = colors)
             // Clean each decoded exposure once, before estimating motion. At
@@ -192,6 +191,12 @@ class Movie(private val ctx: Context) {
                 if (look.night && job.grade.denoise > 0 && look.intensity > 0)
                     Film(ctx, live = true, denoiseOnly = true)
                 else null
+            val cleaner =
+                if (job.aiColor || nightInput != null) VideoCleaner(ctx, w, h) else null
+            // Finer steps keep the average of many frames smooth in dark walls.
+            var a = Frame(w, h, deep = cleaner != null)
+            var b = Frame(w, h, deep = cleaner != null)
+            val fresh = if (cleaner == null) null else Frame(w, h)
             val outputGrade =
                 if (nightInput == null) job.grade else job.grade.copy(denoise = 0, sharpen = 0f)
             val timestamp = job.timestamp?.let { MovieStamp(it, ow, oh, rotation) }
@@ -345,11 +350,11 @@ class Movie(private val ctx: Context) {
                     val ts = sourceTime - timeline.removedUs
                     duration = end - begin - timeline.removedUs
                     check(permits.tryAcquire(4, TimeUnit.SECONDS)) { "Video texture timed out" }
-                    if (nightInput == null) stream.copy(b)
+                    val decoded = fresh ?: b
+                    if (nightInput == null) stream.copy(decoded)
                     else {
                         stream.acquire()
-                        b.target()
-                        val history = if (!cut && prev >= 0 && ts - prev in 1..80_000L) a.id else 0
+                        decoded.target()
                         nightInput.drawPreview(
                             stream,
                             w,
@@ -358,9 +363,10 @@ class Movie(private val ctx: Context) {
                             0f,
                             0,
                             false,
-                            previous = history,
                         )
                     }
+                    val follows = !cut && prev >= 0 && ts - prev in 1..80_000L
+                    cleaner?.clean(decoded, a.takeIf { follows }, b)
                     if (prev >= 0) {
                         val first = time() + begin
                         if (first < ts) {

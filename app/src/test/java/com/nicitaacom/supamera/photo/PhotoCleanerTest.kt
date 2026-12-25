@@ -36,7 +36,7 @@ class PhotoCleanerTest {
 
     @Test
     fun takesMoreExposuresInTheDark() {
-        assertEquals(listOf(1, 4, 6), listOf(100, 800, 3200).map(Shot::exposuresFor))
+        assertEquals(listOf(1, 4, 6, 9), listOf(100, 400, 800, 3200).map(Shot::exposuresFor))
         assertTrue(PhotoCleaner.noiseLimit(100) < PhotoCleaner.noiseLimit(3200) / 5)
     }
 
