@@ -18,8 +18,26 @@ vec3 at(vec2 p) {
     return c;
 }
 
+// One or two pixels that stick out of a calm area are dust, not detail. They differ too much from
+// their neighbours to be averaged below, so bring them back into the range of the others. That
+// range leaves out the most extreme neighbour, which may be dust too. A pixel in a line has two
+// neighbours that match and keeps its color. Larger dust is this small at a smaller size.
+vec3 withoutDust(vec3 center) {
+    vec3 lowest = vec3(2.), low = vec3(2.), highest = vec3(-1.), high = vec3(-1.);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        if (x == 0 && y == 0) continue;
+        vec3 c = at(uv + vec2(x, y) * pixel);
+        low = min(low, max(lowest, c));
+        lowest = min(lowest, c);
+        high = max(high, min(highest, c));
+        highest = max(highest, c);
+    }
+    float busy = dot(high - low, vec3(.299, .587, .114)) / noise.x;
+    return mix(clamp(center, low, high), center, smoothstep(1.3, 2.3, busy));
+}
+
 void main() {
-    vec3 center = at(uv);
+    vec3 center = withoutDust(at(uv));
     vec3 sum = center;
     float total = 1.;
     vec3 scale = 1. / vec3(noise.x, noise.yy);
