@@ -11,6 +11,9 @@ Other paths start at the repository root.
 | Viewfinder, controls, settings | `Preview.kt`, `FinderViews.kt`, `Ui.kt`, `Menus.kt`, `Settings.kt` |
 | Looks, shaders, video export | `Core.kt`, `app/src/main/assets/`, `Movie.kt`, `RenderService.kt` |
 | Photo cleaning, merging, size | `photo/PhotoDeveloper.kt` runs every step, one class per step in `photo/` |
+| Video cleaning | `photo/VideoCleaner.kt`, called by `Movie.kt` |
+| Quality goal, next steps | `docs/image-quality.md` |
+| Versions, regressions | `CHANGELOG.md`. Add a row for every improvement and every possible regression |
 | Gallery, edits, saved files | `Gallery.kt`, `MediaViewer.kt`, `PhotoEnhancer.kt`, `Library.kt` |
 | Wi-Fi updates | `AppUpdates.kt`, `UpdatePolicy.kt`, `app/src/release/AndroidManifest.xml` |
 | Version, Android requirements | `app/build.gradle`, `app/src/main/AndroidManifest.xml` |

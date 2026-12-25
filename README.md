@@ -128,10 +128,12 @@ Focus peaking appears only while the Focus panel is open. Exposure stripes appea
 
 ## AI camera and privacy
 
+[How Supamera gets the most out of a phone camera](docs/image-quality.md) · [Versions and possible regressions](CHANGELOG.md)
+
 Tap the sparkle icon, or open **Settings → AI camera**. Both switches start on and run on the phone without a network connection. Supamera never uploads photos or videos.
 
 - **Pick the look for me** recognizes the scene each time you tap SHOOT or REC with Natural selected. It adds a gentle Food, Skin, Sunset, City, Life or Night look and shows its name. Documents and unclear scenes stay Natural. Any other film you select stays your choice. A video uses the scene from the moment you tap REC.
-- **Enhance photos and videos** corrects light, contrast and color in every new capture except Night, which has its own treatment. Photos are also cleaned of grain and blotches, including Night. In the dark, SHOOT takes four or six exposures and merges them, so hold the phone still until the message changes. Anything that moves comes from the first exposure alone. Flash, RAW and burst photos use a single exposure. A video uses one correction from start to finish, so its colors stay steady. The unenhanced version is not kept. Turn the switch off to save captures with their look alone.
+- **Enhance photos and videos** corrects light, contrast and color in every new capture except Night, which has its own treatment. Photos are also cleaned of grain and blotches, including Night. In the dark, SHOOT takes four to nine exposures and merges them, so hold the phone still until the message changes. Anything that moves comes from the first exposure alone. Flash, RAW and burst photos use a single exposure. In videos, each frame is averaged with the clean frames before it. A video uses one color correction from start to finish, so its colors stay steady. The unenhanced version is not kept. Turn the switch off to save captures with their look alone.
 
 A [published color model](https://github.com/HuiZeng/Image-Adaptive-3DLUT) (Apache-2.0, trained on the research-licensed MIT-Adobe FiveK photos) chooses the correction. It maps colors and never redraws faces or text. [Google ML Kit](https://developers.google.com/ml-kit/vision/image-labeling) recognizes scenes with a model inside the APK. Supamera removes the services ML Kit uses to send usage statistics.
 

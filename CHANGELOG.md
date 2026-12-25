@@ -1,0 +1,80 @@
+# Versions
+
+What each version improved, and what to check if something got worse.
+Newest first. Every line comes from the commit history.
+
+## How to find a regression
+
+1. Note the version. Hold the Supamera icon on the phone and open its info page.
+2. Find the version below and read **Could get worse**.
+3. Turn off the setting named there and capture the same scene again.
+4. Still bad? Compare with the older version. `git log v1.0.12..v1.0.13` lists every change between two tags.
+
+## 1.0.13 · 2026-12-25
+
+| Improved | How | Measured on a SHARK 9 |
+| --- | --- | --- |
+| Small text in videos | Films in 4K with the rear camera and 1440p with the front one, then shrinks to 1080p | 27 exposures/s in 4K, the same as 1080p before |
+| Noise in videos | Each frame is averaged with the clean frames before it | Artificial pan: noise 2.23 → 1.29, small text changed by 4% |
+| Noise in dark photos | Up to nine exposures are lined up and merged, then filtered | Artificial dark photo, six exposures: noise 2.19 → 0.65 |
+| Bent text and railings | Uncertain frames between two exposures repeat a real one | Real walking clip: rails stay straight |
+| Shaky walking videos | The whole clip is read first, then follows a smooth path | Side sway −73% on a real clip |
+| Colors | A scene model picks the look, a color model corrects light | Artificial gray photo: contrast 16.0 → 33.5 |
+| File size | Photos fit within 1,920 pixels, videos use a 60% lower bitrate | Artificial photo: 1589 KB → 348 KB |
+| Folders | **Subfolders by preset** applies at once | |
+
+**Could get worse**
+
+| What you may see | Why | Setting to try |
+| --- | --- | --- |
+| Photos have fewer pixels to crop | Smaller photos start on | Photo quality → **Smaller photos** off |
+| Fast scenes look blocky in videos | Lower bitrate starts on | Video & audio → **Reduce file size** off |
+| Dark photos need holding still | Several exposures | AI camera → **Enhance photos and videos** off |
+| Colors look too strong | AI color | AI camera → **Enhance photos and videos** off |
+| The edges of a walking clip are cropped | Stabilization needs a border | Video & audio → **Stabilization** off |
+| The phone gets warm or fills up while filming | The temporary 4K file aims for up to 450 MB a minute. It is removed after the export | None yet |
+
+Not measured yet: a real selfie, and a real video of small text.
+
+## 1.0.12 · 2026-12-14
+
+- Updates over Wi-Fi, and a check for updates in Settings.
+- Pinch to zoom in gallery photos. The shutter animates on SHOOT.
+- Added on 2026-12-18 without a new number: browse photos with taps or swipes, optional delete confirmation, and a fix for moving photos to Trash.
+- **Known problem:** noisy selfies, and text or railings that bend in rendered videos. See 1.0.13.
+
+## 1.0.11 · 2026-12-14
+
+- Enhance photos offline, or move them to Trash, from the gallery.
+
+## 1.0.10 · 2026-12-14
+
+- The live picture stays smooth during an export.
+- New takes no longer collide with repeated exports.
+
+## 1.0.9 · 2026-12-14
+
+- Less Night noise near bright edges.
+
+## 1.0.8 · 2026-12-14
+
+- **Night** look for low light. Complete borders on menu headers.
+
+## 1.0.7 · 2026-12-14
+
+- Exposure holds at capture speed. The live picture comes before exports.
+- **Frontal** stays visible while recording. The padlock shows its status. SHOOT is white in every theme.
+
+## 1.0.6 · 2026-12-14
+
+- Switch lenses while recording.
+
+## 1.0.5 · 2026-12-14
+
+- Timestamp on captures. Looks preview while scrolling. **Frontal** replaces Flip.
+- 90 fps videos by default on a 90 Hz screen, up to 240 fps.
+- No outlines around bright edges. Straight edges on pans.
+
+## 1.0.3 · 2026-12-14
+
+- First version in this repository.

@@ -1,0 +1,55 @@
+# Image quality: not MAX but ULTRA
+
+The goal is a picture like a DSLR, with the Canon 5D Mark IV as the direction. Quality is more than
+pixels. It is light, noise, sharpness, focus, color and steady motion. So Supamera combines the
+camera, the graphics processor and AI models that run on the phone.
+
+## The gap to a 5D Mark IV
+
+A large sensor collects more light in the same time. More light means less noise.
+
+| Camera | Sensor | Aperture | Light compared with a 5D Mark IV at f/4 |
+| --- | --- | --- | --- |
+| Canon 5D Mark IV | 36 × 24 mm | f/4 zoom | 1 |
+| SHARK 9 rear | 5.2 × 3.9 mm | f/1.8 | about 1/9 |
+| SHARK 9 front | 3.7 × 2.7 mm | f/2.0 | about 1/22 |
+
+These are calculated from the sizes the phone reports, at the same shutter speed. Nine merged
+exposures give the rear camera about the same light, as long as the scene holds still.
+Moving subjects, the blurred background of a large lens and optical zoom stay ahead on the 5D.
+
+## What Supamera uses
+
+| Layer | What it does | Code |
+| --- | --- | --- |
+| Camera2: 4K or 1440p video | Films more pixels than the video keeps. Shrinking averages them | `choosePlan` in `Core.kt` |
+| Camera2: burst | Four, six or nine exposures in the dark | `CameraEngine.take` |
+| Camera2: best noise mode, manual ISO, shutter and focus | The cleanest single exposure | `CameraEngine.request` |
+| OpenGL ES 3 in 10 bits | Lines up and merges photo exposures and video frames | `photo/LinedUpBlend.kt` |
+| OpenGL ES 3 at five sizes | Removes blotches and keeps edges | `photo/SpeckFilter.kt` |
+| Kotlin motion tracking | Follows the camera to a fraction of a pixel | `CameraMotion.kt` |
+| Kotlin steady path | Removes the shake of walking | `SteadyPath.kt` |
+| MediaCodec H.265 | Smaller files at the same quality | `Movie.kt` |
+| AI: Google ML Kit | Recognizes the scene and picks a look | `SceneEye.kt` |
+| AI: Image-Adaptive-3DLUT | Corrects light, contrast and color | `ColorModel.kt` |
+| AI: OpenAI, optional | Turns a typed description into a look. Uses your own key | `Profiles.kt` |
+
+The first two AI models are inside the APK and work offline. OpenAI receives only the typed text,
+never a photo or video.
+
+## OpenAI for video
+
+OpenAI [shut down its video API](https://developers.openai.com/api/docs/guides/video-generation.md)
+on September 24, 2026, without a direct replacement. Its guide describes making and editing videos
+from a description, not removing noise or upscaling. So video enhancement runs on the phone.
+
+An AI that redraws a picture can also invent faces and letters. Supamera keeps what the camera saw.
+
+## Next steps, by expected effect
+
+1. Merge RAW10 exposures. Both main SHARK 9 cameras offer this unprocessed sensor data at full size
+   (4080 × 3072 rear, 3264 × 2448 front). It skips the phone's own smearing and sharpening.
+2. Merge exposures of different brightness for windows and lamps.
+3. Try an on-phone AI model for noise and small text. Keep it only if it beats the current merge.
+
+Every step needs a number before and after. Add it to [the version list](../CHANGELOG.md).
