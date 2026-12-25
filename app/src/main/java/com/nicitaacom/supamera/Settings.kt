@@ -143,7 +143,7 @@ class Settings(context: Context) {
     }
 
     var speed by Setting(false)
-    var compression by Setting(false)
+    var compression by Setting(true)
     var aiScene by Setting(true)
     var aiColor by Setting(true)
     var percent by Setting(60)
