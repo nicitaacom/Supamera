@@ -3,6 +3,8 @@ precision highp float;
 precision highp sampler2D;
 
 uniform sampler2D photo;
+uniform highp sampler3D colors; // The table ColorModel chose for this photo.
+uniform float learned;
 uniform vec4 bounds; // Valid input, including a one-pixel overlap at internal tile edges.
 uniform vec4 scene;  // Estimated noise in 8-bit levels, shadows, highlights, contrast.
 out vec4 color;
@@ -52,6 +54,7 @@ void main() {
     float k = scene.y * (1.-y) - scene.z * y + scene.w * (2.*y - 1.);
     rgb += k * rgb * (1. - rgb);
     float chroma = max(rgb.r,max(rgb.g,rgb.b)) - min(rgb.r,min(rgb.g,rgb.b));
-    rgb += (rgb - dot(rgb,luma)) * (.055 * (1. - chroma));
+    if (learned > .5) rgb = texture(colors, (clamp(rgb,0.,1.) * 32. + .5) / 33.).rgb;
+    else rgb += (rgb - dot(rgb,luma)) * (.055 * (1. - chroma));
     color = vec4(clamp(rgb,0.,1.),1.);
 }

@@ -10,6 +10,8 @@ uniform float hasPrevious;
 // CAMERA_UV
 #else
 uniform sampler2D frame;
+uniform sampler3D colors; // The table ColorModel chose for this clip.
+uniform float learned, roll;
 #endif
 uniform float neutral, night;
 uniform sampler3D cube;
@@ -173,6 +175,13 @@ void main() {
             c=clamp(c+(c-avg)*strength,lo,hi);
         }
     }
+#ifndef LIVE_CAMERA
+    if(learned>.5) {
+        c=texture(colors,(clamp(c,0.,1.)*32.+.5)/33.).rgb;
+        lum=dot(c,weights);
+        inputColor=c;
+    }
+#endif
     if(neutral>.5){
         // Apply one gain to all channels, preserving the camera's channel ratios.
         float lift=guide.w*1.35*pow(1.-lum,3.)*min(1.,lum*16.);

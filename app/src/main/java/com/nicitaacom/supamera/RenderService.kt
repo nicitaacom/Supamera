@@ -67,6 +67,7 @@ data class RenderTask(
                     job.inputFps,
                     job.timestamp?.pack(),
                     g.denoise,
+                    job.aiColor,
                 )
             )
         val temp = File(source.path + ".tmp")
@@ -100,6 +101,7 @@ data class RenderTask(
                         .orEmpty(),
                     a.optInt(18, 30),
                     a.optJSONArray(19)?.captureStamp(),
+                    a.optBoolean(21, false),
                 )
             return RenderTask(
                 File(f.path.removeSuffix(".job")),

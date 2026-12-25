@@ -68,6 +68,7 @@ internal fun analyzePhoto(input: Bitmap): PhotoScene {
 internal fun enhancePhoto(
     ctx: Context,
     input: Bitmap,
+    colors: ByteArray? = null,
     cancelled: () -> Boolean = { false },
 ): Bitmap {
     val scene = analyzePhoto(input)
@@ -85,10 +86,17 @@ internal fun enhancePhoto(
         Egl(background = true).use {
             val filter = ctx.shader("enhance")
             val target = Frame(tw, th)
+            val table = texture(GL_TEXTURE_3D)
+            AiColor.upload(colors)
             val tex = texture()
             filter.use()
+            filter.bind("colors", table, 1, GL_TEXTURE_3D)
+            filter.f("learned", if (colors == null) 0f else 1f)
             filter.bind("photo", tex)
-            filter.vec("scene", scene.noise, scene.shadows, scene.highlights, scene.contrast)
+            // The learned table already corrects exposure and contrast.
+            if (colors == null)
+                filter.vec("scene", scene.noise, scene.shadows, scene.highlights, scene.contrast)
+            else filter.vec("scene", scene.noise, 0f, 0f, 0f)
             glTexImage2D(
                 GL_TEXTURE_2D,
                 0,

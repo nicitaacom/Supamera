@@ -307,7 +307,10 @@ class Film(
     private val ctx: Context,
     private val live: Boolean = false,
     private val denoiseOnly: Boolean = false,
+    learned: ByteArray? = null,
 ) {
+    private val hasColors = learned != null
+    private val colors = if (live) 0 else texture(GL_TEXTURE_3D).also { AiColor.upload(learned) }
     private val program =
         if (!live) ctx.shader("film")
         else {
@@ -389,6 +392,10 @@ class Film(
                 vec("options", l.intensity / 100f, 0f, 0f, 0f)
                 draw()
                 return
+            }
+            if (!live) {
+                bind("colors", colors, 3, GL_TEXTURE_3D)
+                f("learned", if (hasColors) 1f else 0f)
             }
             f("neutral", if (g.neutral) 1f else 0f)
             f("night", if (l.night) 1f else 0f)

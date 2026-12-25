@@ -417,7 +417,8 @@ private class MediaViewer(
             val result = runCatching {
                 val full = decodePhoto(ImageDecoder.createSource(host.contentResolver, photo.uri))
                 try {
-                    Enhanced(enhancePhoto(host, full) { generation != id })
+                    val colors = AiColor.forPhoto(host, full)
+                    Enhanced(enhancePhoto(host, full, colors) { generation != id })
                 } finally {
                     full.recycle()
                 }

@@ -128,7 +128,17 @@ private fun MainActivity.saveProfile(look: Look, onSaved: () -> Unit) {
 }
 
 fun MainActivity.director() {
-    val d = sheet("Scene profiles")
+    val d = sheet("AI camera")
+    d.toggle("Pick the look for me", prefs.aiScene) { prefs.aiScene = it }
+    d.note(
+        "Each time you tap SHOOT or REC, AI recognizes the scene and adds the look that suits it: Food, Skin, Sunset, City, Life or Night. Works with Natural selected. Any other film stays your choice."
+    )
+    d.toggle("Enhance photos and videos", prefs.aiColor) { prefs.aiColor = it }
+    d.note(
+        "AI corrects light, contrast and color for every capture, and cleans noise from photos. Faces and text are never redrawn."
+    )
+    d.note("Both run on this phone and work offline. Your photos and videos are not uploaded.")
+    d.section("Describe a scene")
     d.note("Describe the subject, lighting and mood. Try “Food on a dark table by a sunny window”.")
     val prompt = d.input("", "What are you filming?")
     d.button("Suggest offline", true) {

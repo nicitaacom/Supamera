@@ -22,6 +22,7 @@ data class Export(
     val resumesUs: List<Long> = emptyList(),
     val inputFps: Int = 30,
     val timestamp: CaptureStamp? = null,
+    val aiColor: Boolean = false,
 )
 
 data class Measurement(val frames: Int, val durationUs: Long, val audioUs: Long) {
@@ -110,6 +111,11 @@ class Movie(private val ctx: Context) {
             val begin = max(job.startUs, video.sampleTime.coerceAtLeast(0L))
             val end = min(job.endUs, inputFmt.getLong(MediaFormat.KEY_DURATION))
             var duration = end - begin
+            // A clip that offers no sample frames still exports with its film look.
+            val colors =
+                if (job.aiColor)
+                    runCatching { AiColor.forVideo(ctx, input, begin, end) }.getOrNull()
+                else null
             val timeline =
                 PauseTimeline(
                     job.resumesUs,
@@ -166,7 +172,7 @@ class Movie(private val ctx: Context) {
             var a = Frame(w, h)
             var b = Frame(w, h)
             val motion by lazy(LazyThreadSafetyMode.NONE) { Motion(ctx, w, h) }
-            val film = Film(ctx)
+            val film = Film(ctx, learned = colors)
             // Clean each decoded exposure once, before estimating motion. At
             // 90 fps this avoids filtering three versions of each 30 fps frame.
             val look = job.grade.look

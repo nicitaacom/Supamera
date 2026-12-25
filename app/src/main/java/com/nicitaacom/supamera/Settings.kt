@@ -143,6 +143,8 @@ class Settings(context: Context) {
 
     var speed by Setting(false)
     var compression by Setting(false)
+    var aiScene by Setting(true)
+    var aiColor by Setting(true)
     var percent by Setting(60)
     var custom by Setting(0)
     var codec by Setting("Auto")

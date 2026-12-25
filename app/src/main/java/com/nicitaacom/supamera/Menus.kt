@@ -246,7 +246,7 @@ fun MainActivity.settingsMenu() {
         d.dismiss()
         lensMenu()
     }
-    d.line("Scene profiles") {
+    d.line("AI camera", if (p.aiScene || p.aiColor) "On" else "Off") {
         d.dismiss()
         director()
     }

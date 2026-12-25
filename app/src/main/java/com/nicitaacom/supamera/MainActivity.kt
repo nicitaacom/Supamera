@@ -18,6 +18,7 @@ import android.widget.*
 import java.io.File
 import java.nio.ByteBuffer
 import java.time.LocalDateTime
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import kotlin.math.*
 
@@ -103,6 +104,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     private var wide = false
     private var errorView: View? = null
     private var savedGrade: Grade? = null
+    private val eye = lazy(LazyThreadSafetyMode.NONE) { SceneEye() }
+    private var scene: CompletableFuture<String?>? = null
     @Volatile private var refreshThumbnail: Uri? = null
     private var panelNow: Dialog? = null
     internal var viewer: Dialog? = null
@@ -416,6 +419,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             camera.close { p.close() }
         }
         camera.destroy()
+        if (eye.isInitialized()) eye.value.close()
         io.shutdown()
     }
 
@@ -804,6 +808,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             captureId++
             recordDate = LocalDateTime.now()
             savedGrade = grade()
+            recognizeScene()
             capturedStamp = prefs.timestamp.capture()
             message(if (video) "Starting…" else "Capturing…")
             if (video) {
@@ -818,6 +823,43 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         }
         go()
     }
+
+    // Look at the viewfinder once per capture. A film the user picked always wins.
+    private fun recognizeScene() {
+        scene = null
+        val look = savedGrade?.look ?: return
+        if (!prefs.aiScene || look.name != prefs.stocks.first().name || !grade().neutral) return
+        val answer =
+            runCatching {
+                    val scale = 480f / max(finder.width, finder.height)
+                    val view =
+                        finder.getBitmap(
+                            (finder.width * scale).roundToInt(),
+                            (finder.height * scale).roundToInt(),
+                        )
+                    view?.let { eye.value.see(it) }
+                }
+                .getOrNull() ?: return
+        scene = answer
+        answer.thenAccept { name ->
+            if (name != null && name != STOCK.first().name)
+                main.post { if (active && scene === answer) toast("AI look: $name") }
+        }
+    }
+
+    // The scene's look, or the selected film when nothing was recognized.
+    private fun withScene(g: Grade, name: String?): Grade {
+        val index = STOCK.indexOfFirst { it.name == name }
+        val look =
+            if (index < 0) g.look
+            else softened(STOCK[index]).copy(name = prefs.stocks[index].name)
+        // The color model sets exposure itself. A second lift would wash out the picture.
+        return if (enhances(look)) g.copy(look = look, smart = false, low = false)
+        else g.copy(look = look)
+    }
+
+    // Night brings its own light and noise treatment.
+    private fun enhances(look: Look) = prefs.aiColor && !look.night
 
     override fun started(route: Route) {
         pending = false
@@ -900,7 +942,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         switchingLens = false
         main.removeCallbacks(clock)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-        val grade = savedGrade ?: grade()
+        val seen = scene?.let { answer -> runCatching { answer.getNow(null) }.getOrNull() }
+        val grade = withScene(savedGrade ?: grade(), seen)
         val out = route.plan.output
         val job =
             Export(
@@ -912,6 +955,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 resumesUs = route.resumesUs,
                 inputFps = route.plan.input.fps,
                 timestamp = capturedStamp,
+                aiColor = enhances(grade.look),
             )
         val dest = prefs.destination(true, grade.look, out.fps, "${out.height}p", recordDate)
         if (!isDestroyed && active) {
@@ -930,20 +974,17 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     override fun photo(jpeg: ByteArray, raw: File?) {
-        val g = savedGrade ?: grade()
-        val dest =
-            prefs.destination(
-                false,
-                g.look,
-                0,
-                "${lens.jpeg.width}x${lens.jpeg.height}",
-                recordDate,
-            )
+        val base = savedGrade ?: grade()
+        val answer = scene
+        val resolution = "${lens.jpeg.width}x${lens.jpeg.height}"
+        val date = recordDate
         val lib = Library(applicationContext)
         val quality = prefs.quality
         val id = captureId
         val timestamp = capturedStamp
         photoSaver.execute {
+            val g = withScene(base, answer?.orNull())
+            val dest = prefs.destination(false, g.look, 0, resolution, date)
             val result = runCatching {
                 lib.savePhoto(
                     ImageDecoder.createSource(ByteBuffer.wrap(jpeg)),
@@ -951,6 +992,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                     dest,
                     quality,
                     timestamp = timestamp,
+                    aiColor = enhances(g.look),
                 )
             }
             val rawSaved =
@@ -1458,7 +1500,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         tool(image, "Gallery")
         if (pro && prefs.manualTools && (if (wide) h > dp(316) else w > dp(326))) {
             tool(glyph("tune", "Film adjustments") { lookMenu() }, "Looks")
-            tool(glyph("spark", "Scene profiles", accent) { director() }, "Profiles")
+            tool(glyph("spark", "AI camera", accent) { director() }, "AI")
         }
         val frontalSurface =
             when {

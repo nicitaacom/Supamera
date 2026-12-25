@@ -350,8 +350,16 @@ fun Library.savePhoto(
     quality: Int,
     aspect: Float = 0f,
     timestamp: CaptureStamp? = null,
+    aiColor: Boolean = false,
 ): Uri {
-    val original = decodePhoto(source)
+    val decoded = decodePhoto(source)
+    // Without the enhancement the photo still saves with its film look.
+    val improved =
+        if (aiColor)
+            runCatching { enhancePhoto(ctx, decoded, AiColor.forPhoto(ctx, decoded)) }.getOrNull()
+        else null
+    if (improved != null) decoded.recycle()
+    val original = improved ?: decoded
     val processed =
         try {
             renderPhoto(ctx, original, g, aspect)
