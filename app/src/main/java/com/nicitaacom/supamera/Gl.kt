@@ -130,6 +130,8 @@ class Program(fragment: String) {
 
     fun vec(k: String, a: Float, b: Float, c: Float, d: Float) = glUniform4f(loc(k), a, b, c, d)
 
+    fun vec(k: String, a: Float, b: Float, c: Float) = glUniform3f(loc(k), a, b, c)
+
     fun mat(k: String, m: FloatArray) = glUniformMatrix4fv(loc(k), 1, false, m, 0)
 
     fun bind(k: String, id: Int, index: Int = 0, type: Int = GL_TEXTURE_2D) {
@@ -175,7 +177,9 @@ fun screen(w: Int, h: Int) {
 class Frame(val w: Int, val h: Int) : Closeable {
     val id = texture()
     private val fbo = IntArray(1)
-    private var hasMipmaps = false
+    /** Changes whenever the picture may have been redrawn. */
+    var edits = 0
+        private set
 
     init {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
@@ -185,17 +189,19 @@ class Frame(val w: Int, val h: Int) : Closeable {
         check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
     }
 
-    fun mipmaps() {
-        // The next frame becomes the previous one in the next motion estimate.
-        if (hasMipmaps) return
+    // Restore the regular filter afterwards. A smaller export would otherwise
+    // read reduced copies left over from an older picture.
+    fun withMipmaps(use: () -> Unit) {
         glBindTexture(GL_TEXTURE_2D, id)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST)
         glGenerateMipmap(GL_TEXTURE_2D)
-        hasMipmaps = true
+        use()
+        glBindTexture(GL_TEXTURE_2D, id)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
     }
 
     fun target() {
-        hasMipmaps = false
+        edits++
         glBindFramebuffer(GL_FRAMEBUFFER, fbo[0])
         glViewport(0, 0, w, h)
     }

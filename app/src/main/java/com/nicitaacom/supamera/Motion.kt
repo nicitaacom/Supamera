@@ -4,10 +4,17 @@ import android.content.Context
 import kotlin.math.*
 
 class Motion(context: Context, private val w: Int, private val h: Int) {
-    private val matcher = context.shader("flow")
+    private val shrink = context.shader("luma")
     private val warp = context.shader("interpolate")
-    private val vectors = Frame(max(w / 14, 8), max(h / 14, 8))
-    private val pixels = direct(vectors.w * vectors.h * 4)
+    private val level = generateSequence(0) { it + 1 }.first { max(w, h) shr it <= 480 }
+    private val small = Frame(max(w shr level, 8), max(h shr level, 8))
+    private val pixels = direct(small.w * small.h * 4)
+    private val camera = CameraMotion(small.w, small.h)
+    private var before = LumaPicture(small.w, small.h)
+    private var after = LumaPicture(small.w, small.h)
+    private var known: Frame? = null
+    private var knownEdits = 0
+    private var trusted = false
     private val temp = Frame(w, h)
     private var offsetX = 0f
     private var offsetY = 0f
@@ -21,68 +28,65 @@ class Motion(context: Context, private val w: Int, private val h: Int) {
         prevY = 0f
     }
 
-    fun offsetX(t: Float) = prevX * (1 - t) + offsetX * t
+    // Without a trusted movement the picture steps between real exposures.
+    // Step the stabilizer with it, or it would slide a frozen picture.
+    private fun phase(t: Float) = if (trusted) t else if (t < .5f) 0f else 1f
 
-    fun offsetY(t: Float) = prevY * (1 - t) + offsetY * t
+    fun offsetX(t: Float) = phase(t).let { prevX * (1 - it) + offsetX * it }
+
+    fun offsetY(t: Float) = phase(t).let { prevY * (1 - it) + offsetY * it }
 
     fun estimate(a: Frame, b: Frame, stability: Int) {
-        b.mipmaps()
-        vectors.target()
-        with(matcher) {
-            use()
-            bind("prevFrame", a.id)
-            bind("nextFrame", b.id, 1)
-            xy("pixel", 1f / w, 1f / h)
-            draw()
-        }
+        if (known === a && knownEdits == a.edits) {
+            val spare = before
+            before = after
+            after = spare
+        } else read(a, before)
+        read(b, after)
+        known = b
+        knownEdits = b.edits
+        trusted = camera.estimate(before, after)
         if (stability > 0) stabilize(stability)
     }
 
-    private fun stabilize(level: Int) {
-        // Robust global shift from confident blocks. Ease back to center during a pan.
-        vectors.read(pixels)
-        val xs = IntArray(65)
-        val ys = IntArray(65)
-        var count = 0
-        repeat(vectors.w * vectors.h) {
-            val x = (pixels.get().toInt() and 255) - 128
-            val y = (pixels.get().toInt() and 255) - 128
-            val trust = pixels.get().toInt() and 255
-            pixels.get()
-            if (trust > 80) {
-                val scale = 255f / (trust * 4)
-                xs[(32 + (x * scale).roundToInt()).coerceIn(0, 64)]++
-                ys[(32 + (y * scale).roundToInt()).coerceIn(0, 64)]++
-                count++
-            }
+    private fun read(from: Frame, to: LumaPicture) {
+        small.target()
+        from.withMipmaps {
+            shrink.use()
+            shrink.bind("frame", from.id)
+            shrink.f("level", level.toFloat())
+            shrink.draw()
         }
-        fun median(hist: IntArray): Float {
-            if (count < 20) return 0f
-            var sum = 0
-            for (i in hist.indices) {
-                sum += hist[i]
-                if (sum > count / 2) return i - 32f
-            }
-            return 0f
-        }
-        val gain = if (level == 1) .76f else .91f
-        val bound = if (level == 1) .032f else .065f
+        small.read(pixels)
+        for (i in to.fine.indices) to.fine[i] = (pixels.get(i * 4).toInt() and 255).toFloat()
+        to.shrink()
+    }
+
+    private fun stabilize(strength: Int) {
+        // Follow the camera at the center. Ease back to center during a pan.
+        val gain = if (strength == 1) .76f else .91f
+        val bound = if (strength == 1) .032f else .065f
         prevX = offsetX
         prevY = offsetY
-        offsetX = ((offsetX + median(xs) / w) * gain).coerceIn(-bound, bound)
-        offsetY = ((offsetY + median(ys) / h) * gain).coerceIn(-bound, bound)
+        val x = if (trusted) camera.move[0] else 0f
+        val y = if (trusted) camera.move[3] else 0f
+        offsetX = ((offsetX + x) * gain).coerceIn(-bound, bound)
+        offsetY = ((offsetY + y) * gain).coerceIn(-bound, bound)
     }
 
     fun between(a: Frame, b: Frame, phase: Float): Int {
         if (phase <= .012f) return a.id
         if (phase >= .988f) return b.id
+        if (!trusted) return if (phase < .5f) a.id else b.id
+        val m = camera.move
         temp.target()
         with(warp) {
             use()
             bind("prevFrame", a.id)
             bind("nextFrame", b.id, 1)
-            bind("vectors", vectors.id, 2)
             xy("pixel", 1f / w, 1f / h)
+            vec("moveX", m[0], m[1], m[2])
+            vec("moveY", m[3], m[4], m[5])
             f("t", phase)
             draw()
         }

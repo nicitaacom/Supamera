@@ -353,10 +353,7 @@ class Movie(private val ctx: Context) {
                                 job.stability > 0 ||
                                     first > prev + 500 && first < ts - 500 ||
                                     first + 1_000_000L / fps < ts - 500
-                            if (need && !cut) {
-                                a.mipmaps()
-                                motion.estimate(a, b, job.stability)
-                            }
+                            if (need && !cut) motion.estimate(a, b, job.stability)
                             while (time() + begin < ts && time() < duration) {
                                 val t =
                                     ((time() + begin - prev).toFloat() / (ts - prev)).coerceIn(

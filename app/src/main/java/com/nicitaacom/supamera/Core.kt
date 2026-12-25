@@ -120,7 +120,7 @@ data class Plan(val input: Format, val output: Format, val requested: Format) {
                         add("High-speed camera. Exposure and focus use automatic settings.")
                     if (input.fps < output.fps)
                         add(
-                            "Motion interpolation creates intermediate frames. Fast edges may show artifacts."
+                            "Motion interpolation smooths camera movement. Subjects moving on their own keep the camera's frame rate."
                         )
                     if (input.fps > output.fps) add("Extra frames are removed at normal speed.")
                     if (input.height < output.height)
