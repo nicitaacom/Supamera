@@ -10,6 +10,12 @@ Newest first. Every line comes from the commit history.
 3. Turn off the setting named there and capture the same scene again.
 4. Still bad? Compare with the older version. `git log v1.0.12..v1.0.13` lists every change between two tags.
 
+## 1.0.16 · 2026-12-25
+
+- **One Supamera:** the new package has the same name. It replaces the first one, whose signing key is lost.
+- **Back camera, dark photos:** no longer sharpened too much. Artificial text at the back camera's scale: contrast 1.22 → 1.04, where 1.00 is exact.
+- **Could get worse:** dark photos from the back camera look softer than in 1.0.15. That sharpness was partly false.
+
 ## 1.0.15 · 2026-12-25
 
 | Improved | How | Measured on a SHARK 9 |
