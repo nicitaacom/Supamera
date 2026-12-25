@@ -199,24 +199,94 @@ class PhotoCleanerPhoneTest : InstrumentationTestCase() {
     }
 
     // Small light text on a dark page, filmed with a slow uneven pan and no noise at all.
-    fun testKeepsVideoText() {
-        fun view(i: Int): Bitmap {
-            val page = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(page)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 26f }
-            canvas.drawColor(Color.rgb(32, 32, 34))
-            paint.color = Color.rgb(205, 205, 205)
-            for (line in 0..45)
-                canvas.drawText(
-                    "$line What was the primary reason your team decided to cancel the plan?",
-                    40 + 3.3f * i,
-                    60 + 30f * line - 1.6f * i,
-                    paint,
-                )
-            return page
+    private fun page(i: Int, hand: Boolean = false): Bitmap {
+        val page = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(page)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 26f }
+        canvas.drawColor(Color.rgb(32, 32, 34))
+        paint.color = Color.rgb(205, 205, 205)
+        for (line in 0..45)
+            canvas.drawText(
+                "$line What was the primary reason your team decided to cancel the plan?",
+                40 + 3.3f * i,
+                60 + 30f * line - 1.6f * i,
+                paint,
+            )
+        paint.color = Color.rgb(190, 140, 115)
+        if (hand) canvas.drawCircle(SIDE * .6f + 14 * i, SIDE * .7f, 160f, paint)
+        return page
+    }
+
+    // The camera shakes diagonally while the exposure lasts.
+    private fun Bitmap.shaken(): Bitmap {
+        val out = copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        for (step in 1..14) {
+            paint.alpha = 255 / (step + 1)
+            val side = if (step % 2 == 0) step / 2 else -(step + 1) / 2
+            canvas.drawBitmap(this, side * 1.4f, side * 1f, paint)
         }
-        val truth = view(11)
-        val out = filmed(::view)
+        recycle()
+        return out
+    }
+
+    // The tap on stop smears the last frames. They keep the detail from before the tap.
+    fun testHoldsDetailThroughAShake() {
+        val (before, after) = shake(hand = false)
+        assertTrue(after < before * .5)
+    }
+
+    // A large moving hand can hide how the camera moved. Then the frame has to stay as filmed.
+    fun testShakeWithAMovingHand() {
+        val (before, after) = shake(hand = true)
+        assertTrue(after < before * 1.1)
+    }
+
+    // Unlike [error], this counts lost contrast, which is what a smear does to text.
+    private fun difference(a: Bitmap, b: Bitmap, area: Rect, x: Int, y: Int): Double {
+        val w = area.width()
+        val p = IntArray(w * area.height())
+        val q = IntArray(p.size)
+        a.getPixels(p, 0, w, area.left + x, area.top + y, w, area.height())
+        b.getPixels(q, 0, w, area.left, area.top, w, area.height())
+        var sum = 0.0
+        for (i in p.indices) sum += (Color.green(p[i]) - Color.green(q[i])).toDouble().pow(2)
+        return sqrt(sum / p.size)
+    }
+
+    // Error of the last frame as filmed, then after cleaning.
+    private fun shake(hand: Boolean): Pair<Double, Double> {
+        val area = Rect(120, 60, 1300, 1300)
+        val truth = page(11, hand)
+        val smeared = page(11, hand).shaken()
+        val out = filmed { if (it > 8) page(it, hand).shaken() else page(it, hand) }
+        // Allow the text to be one pixel off. Nobody sees that, unlike a smear.
+        fun gap(from: Bitmap) =
+            (-1..1).minOf { x -> (-1..1).minOf { y -> difference(from, truth, area, x, y) } }
+        val before = gap(smeared)
+        val after = gap(out)
+        report("Shaken text %.2f -> %.2f".format(before, after))
+        listOf(truth, smeared, out).forEach { it.recycle() }
+        return before to after
+    }
+
+    // A blur that stays is what the camera sees. Holding old detail for longer would freeze it.
+    fun testLetsGoOfOldDetail() {
+        val area = Rect(120, 60, 1000, 1300)
+        val smeared = page(11).shaken()
+        val out = filmed { if (it > 1) page(it).shaken() else page(it) }
+        val blank = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
+        val contrast = error(smeared, blank, area)
+        val change = error(out, smeared, area)
+        report("Lasting blur contrast %.1f, changed by %.2f".format(contrast, change))
+        assertTrue(change < contrast * .3)
+        listOf(smeared, out, blank).forEach { it.recycle() }
+    }
+
+    fun testKeepsVideoText() {
+        val truth = page(11)
+        val out = filmed { page(it) }
         val area = Rect(120, 60, 1000, 1300)
         val blank = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
         val contrast = error(truth, blank, area)

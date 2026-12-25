@@ -7,6 +7,18 @@ class LumaPicture(val w: Int, val h: Int) {
     val fine = FloatArray(w * h)
     val coarse = FloatArray((w / 2) * (h / 2))
 
+    /** How much fine detail the picture holds. Drops when the camera shook during the exposure. */
+    fun detail(): Float {
+        var sum = 0.0
+        for (y in 0 until h - 1) for (x in 0 until w - 1) {
+            val i = y * w + x
+            val across = fine[i + 1] - fine[i]
+            val down = fine[i + w] - fine[i]
+            sum += across * across + down * down
+        }
+        return (sum / ((w - 1) * (h - 1))).toFloat()
+    }
+
     /** Blur away grain, which would otherwise pull the match toward a wrong position. */
     fun soften(times: Int) {
         val line = FloatArray(max(w, h))
@@ -22,6 +34,13 @@ class LumaPicture(val w: Int, val h: Int) {
             for (x in 0 until w) blur(x, w, h)
         }
         shrink()
+    }
+
+    /** Blur until no more detail is left than in [other]. */
+    fun softenLike(other: LumaPicture) {
+        val goal = other.detail()
+        var tries = 0
+        while (detail() > goal && tries++ < 12) soften(times = 1)
     }
 
     fun shrink() {

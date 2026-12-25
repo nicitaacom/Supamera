@@ -191,8 +191,9 @@ class Movie(private val ctx: Context) {
                 if (look.night && job.grade.denoise > 0 && look.intensity > 0)
                     Film(ctx, live = true, denoiseOnly = true)
                 else null
-            val cleaner =
-                if (job.aiColor || nightInput != null) VideoCleaner(ctx, w, h) else null
+            // Steadying needs it too. A held picture makes every smeared frame stand out.
+            val cleans = job.aiColor || nightInput != null || steady != null
+            val cleaner = if (cleans) VideoCleaner(ctx, w, h) else null
             // Finer steps keep the average of many frames smooth in dark walls.
             var a = Frame(w, h, deep = cleaner != null)
             var b = Frame(w, h, deep = cleaner != null)

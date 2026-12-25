@@ -6,6 +6,7 @@ import com.nicitaacom.supamera.Frame
 import com.nicitaacom.supamera.LumaPicture
 import com.nicitaacom.supamera.LumaReader
 import com.nicitaacom.supamera.shader
+import kotlin.math.abs
 
 /**
  * Lines up two views of one scene and averages what they share. Used for photos and videos. The
@@ -22,11 +23,30 @@ internal class LinedUpBlend(
     // Dark scenes have few edges. Count all of them, not just those that already match.
     private val camera = CameraMotion(reader.w, reader.h, trustedDifference = 24f)
 
+    // Ignores a passing hand sooner.
+    private val background by lazy { CameraMotion(reader.w, reader.h) }
+
+    /**
+     * The shift from [a] to [b] without turn or zoom, which a smear only imitates. Null if
+     * [movement] may belong to a passing subject and not to the camera: a second search that
+     * ignores subjects finds another shift, or a real turn would be larger than a reduced pixel.
+     */
+    fun shift(movement: FloatArray, a: LumaPicture, b: LumaPicture): FloatArray? {
+        background.estimate(a, b)
+        val other = background.likely
+        fun fits(at: Int, size: Int) =
+            abs(movement[at] - other[at]) * size < 1 &&
+                (abs(movement[at + 1]) + abs(movement[at + 2])) / 2 * size < 1
+        if (!fits(0, reader.w) || !fits(3, reader.h)) return null
+        return floatArrayOf(movement[0], 0f, 0f, movement[3], 0f, 0f)
+    }
+
     fun view() = LumaPicture(reader.w, reader.h)
 
-    fun look(from: Frame, to: LumaPicture) {
+    /** Reads [from] into [to] and returns how much detail it holds, see [LumaPicture.detail]. */
+    fun look(from: Frame, to: LumaPicture): Float {
         reader.read(from, to)
-        to.soften(times = 3)
+        return to.detail().also { to.soften(times = 3) }
     }
 
     /** The movement from [a] to [b], as [CameraMotion.move]. Null if they do not line up. */
@@ -36,7 +56,10 @@ internal class LinedUpBlend(
         return camera.likely.copyOf().takeIf { m -> m.any { it != 0f } }
     }
 
-    /** Adds [share] of [next] to [merged] wherever it shows the same as [first]. */
+    /**
+     * Adds [share] of [next] to [merged] wherever it shows the same as [first]. If [first] is
+     * smeared, [hold] up to 1 replaces it with [next] wherever the wider surroundings match.
+     */
     fun draw(
         into: Frame,
         merged: Frame,
@@ -45,6 +68,7 @@ internal class LinedUpBlend(
         movement: FloatArray,
         share: Float,
         limit: Float,
+        hold: Float = 0f,
     ) {
         into.target()
         with(blend) {
@@ -57,6 +81,7 @@ internal class LinedUpBlend(
             vec("moveY", movement[3], movement[4], movement[5])
             f("share", share)
             f("limit", limit)
+            f("hold", hold)
             draw()
         }
     }
