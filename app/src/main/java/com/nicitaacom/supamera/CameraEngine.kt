@@ -322,6 +322,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         setVideoFrameRate(f.fps)
         setVideoEncodingBitRate(
             r.inputCodec.limit(f, targetBitrate(f, 0, 0, r.inputCodec != Codec.AVC))
+                // This file is temporary, but a long 4K take must still fit on the phone.
+                .coerceAtMost(60_000_000)
         )
         setVideoEncoder(r.inputCodec.encoder)
     }

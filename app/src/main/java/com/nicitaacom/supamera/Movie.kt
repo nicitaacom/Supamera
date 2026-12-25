@@ -110,8 +110,14 @@ class Movie(private val ctx: Context) {
             val rotation = inputFmt.getInteger(MediaFormat.KEY_ROTATION, 0)
             inputFmt.setInteger(MediaFormat.KEY_ROTATION, 0)
             mux.setOrientationHint(rotation)
-            val w = inputFmt.getInteger(MediaFormat.KEY_WIDTH)
-            val h = inputFmt.getInteger(MediaFormat.KEY_HEIGHT)
+            val filmedW = inputFmt.getInteger(MediaFormat.KEY_WIDTH)
+            val filmedH = inputFmt.getInteger(MediaFormat.KEY_HEIGHT)
+            // Shrink a larger recording once, before any other step. Steady clips lose a
+            // border later, so they keep that many more pixels.
+            val needed = job.format.width / (steady?.crop ?: 1f)
+            val shrink = min(1f, needed / max(filmedW, filmedH))
+            val w = (filmedW * shrink / 2).roundToInt() * 2
+            val h = (filmedH * shrink / 2).roundToInt() * 2
             // MediaRecorder may start the audio track before the sensor delivers a frame.
             // Shift both tracks by the same amount so export does not freeze on frame one.
             val begin = max(job.startUs, video.sampleTime.coerceAtLeast(0L))

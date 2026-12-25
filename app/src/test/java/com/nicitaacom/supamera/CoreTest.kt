@@ -100,6 +100,17 @@ class CoreTest {
     }
 
     @Test
+    fun filmsWithTheFinestSize() {
+        val lens = listOf(Format(720, 30), Format(1080, 30), Format(2160, 30), Format(2160, 24))
+        val saved = listOf(Format(1080, 30), Format(1080, 60))
+        val plan = choosePlan(lens, saved, Format(1080, 60), false)
+        assertEquals(Format(2160, 30), plan.input)
+        assertEquals(Format(1080, 60), plan.output)
+        val quick = listOf(Format(1080, 60), Format(2160, 30))
+        assertEquals(Format(1080, 60), choosePlan(quick, saved, Format(1080, 60), false).input)
+    }
+
+    @Test
     fun encoders() {
         val native = listOf(Format(1080, 30), Format(720, 120, true))
         val out = listOf(Format(1080, 60), Format(720, 120))

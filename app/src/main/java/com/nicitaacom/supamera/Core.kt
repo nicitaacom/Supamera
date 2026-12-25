@@ -123,6 +123,8 @@ data class Plan(val input: Format, val output: Format, val requested: Format) {
                             "Motion interpolation smooths camera movement. Subjects moving on their own keep the camera's frame rate."
                         )
                     if (input.fps > output.fps) add("Extra frames are removed at normal speed.")
+                    if (input.height > output.height)
+                        add("Films in ${input.height}p, then shrinks for a sharper picture.")
                     if (input.height < output.height)
                         add("Upscaling cannot recover missing sensor detail.")
                     if (output != requested)
@@ -154,7 +156,12 @@ fun choosePlan(
     val out = valid.maxBy { rank(it, desired) }
     // A 24 or 25 fps delivery rate must not throttle the live viewfinder.
     val capture = out.copy(fps = max(30, out.fps))
-    val src = sources.maxBy { rank(it, capture) }
+    val match = sources.maxBy { rank(it, capture) }
+    // Film with more pixels than the video keeps. Shrinking averages them, which makes small
+    // text sharper and noise weaker.
+    val src =
+        if (match.fast) match
+        else sources.filter { !it.fast && it.fps == match.fps }.maxBy { it.height }
     return Plan(src, out, desired)
 }
 

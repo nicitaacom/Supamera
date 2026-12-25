@@ -118,7 +118,7 @@ Focus peaking appears only while the Focus panel is open. Exposure stripes appea
 ## Set it up
 
 - **Settings → Open in** selects Video, Photo or Last used. Minimalist mode hides the film strip and advanced shortcuts. Viewfinder controls and guides can be hidden individually.
-- **Video & audio** sets the resolution, frame rate, priority, codec, stabilization, compression, audio and microphone. The summary shows the capture target and actual planned output separately. The app chooses an available format when a combination exceeds codec limits.
+- **Video & audio** sets the resolution, frame rate, priority, codec, stabilization, compression, audio and microphone. Supamera films with the largest video size the lens offers at that rate, then shrinks the picture to your resolution, which keeps small text sharper. The summary shows the capture target and actual planned output separately. The app chooses an available format when a combination exceeds codec limits.
 - **Photo quality → Smaller photos** starts on and fits each new photo within 1,920 pixels on the long side. Turn it off to keep every pixel of the lens. RAW files keep their full size.
 - **Reduce file size** starts on. It lowers the target video bitrate by the selected percentage. A manual bitrate overrides the percentage. Turning reduction off uses a high bitrate. MP4 still uses a codec. Actual storage varies with the scene.
 - **Files & folders** supports `YYYY`, `MM`, `DD`, `HH`, `mm`, `ss`, `{preset}`, `{fps}` and `{resolution}`. Try `DD.MM.YYYY_{preset}` and `#{n}` for duplicates. Photos and videos go to separate folders under `DCIM/Supamera`. Turn off **Subfolders by preset** to save new files straight into `Photos` and `Videos`. Existing files stay where they are.
