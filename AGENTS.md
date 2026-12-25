@@ -21,6 +21,17 @@ Other paths start at the repository root.
 | Unit tests, phone tests, synthetic screens | `app/src/test/`, `app/src/androidTest/`, `app/src/debug/` |
 | User guide, screenshots, diagrams | `README.md`, `docs/`, `art/` |
 
+## One Supamera on the SHARK 9
+
+The signing key of `com.nicitaacom.supamera` is lost, so that package can no
+longer be updated. On the SHARK 9 the daily package is
+`com.nicitaacom.supamera.next`, also named Supamera. Build it with
+`./gradlew assembleNext`. In the steps below, use this package and its APK
+from the `next` build. Skip `build-release.sh`, which would create a new key.
+
+The user wants a single, latest version. Keep the old package and Supamera Lab
+disabled, and remove your own test copies when you finish.
+
 ## Finish app changes on the phone
 
 After changing Supamera, build the latest signed release, reinstall it in place
