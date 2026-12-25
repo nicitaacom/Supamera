@@ -127,7 +127,7 @@ class TimestampTest : InstrumentationTestCase() {
         val uri =
             Library(ctx)
                 .savePhoto(
-                    ImageDecoder.createSource(ByteBuffer.wrap(data.toByteArray())),
+                    decodePhoto(ImageDecoder.createSource(ByteBuffer.wrap(data.toByteArray()))),
                     Grade(STOCK.first(), false, false),
                     dest,
                     96,

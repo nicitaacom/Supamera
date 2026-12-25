@@ -1,0 +1,178 @@
+package com.nicitaacom.supamera.photo
+
+import android.graphics.*
+import android.os.Bundle
+import android.os.SystemClock
+import android.test.InstrumentationTestCase
+import com.nicitaacom.supamera.Egl
+import com.nicitaacom.supamera.Frame
+import java.io.ByteArrayOutputStream
+import java.util.Random
+import kotlin.math.*
+
+@Suppress("DEPRECATION")
+class PhotoCleanerPhoneTest : InstrumentationTestCase() {
+    private val ctx
+        get() = instrumentation.targetContext
+
+    private fun report(s: String) =
+        instrumentation.sendStatus(0, Bundle().apply { putString("report", s) })
+
+    // A dark wall with posters and thin lines. A hand can cover a corner of it.
+    private fun room(dx: Float = 0f, dy: Float = 0f, hand: Boolean = false): Bitmap {
+        val picture = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(picture)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val random = Random(5)
+        canvas.drawColor(Color.rgb(44, 58, 78))
+        canvas.translate(dx, dy)
+        repeat(60) {
+            fun tone() = 20 + random.nextInt(55)
+            paint.color = Color.rgb(tone(), tone(), tone())
+            val x = random.nextInt(W).toFloat()
+            val y = random.nextInt(H).toFloat()
+            canvas.drawRect(x, y, x + 60 + random.nextInt(240), y + 60 + random.nextInt(240), paint)
+        }
+        paint.color = Color.rgb(14, 16, 22)
+        paint.strokeWidth = 5f
+        for (i in 1..6) canvas.drawLine(W * i / 7f, 0f, W * (i - .5f) / 7f, H.toFloat(), paint)
+        if (hand) {
+            paint.color = Color.rgb(110, 84, 70)
+            canvas.drawCircle(W * .75f, H * .75f, W * .12f, paint)
+        }
+        return picture
+    }
+
+    // Blotches of several sizes, like a small sensor in the dark.
+    private fun Bitmap.withNoise(seed: Long): Bitmap {
+        val random = Random(seed)
+        val canvas = Canvas(this)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        fun v() = abs(random.nextGaussian() * 2.5).roundToInt()
+        for (size in intArrayOf(2, 5, 9)) for (lighter in listOf(true, false)) {
+            val w = width / size + 1
+            val h = height / size + 1
+            val spots =
+                IntArray(w * h) {
+                    if (lighter) Color.rgb(v(), v(), v()) else Color.argb(v() * 3, 0, 0, 0)
+                }
+            val layer = Bitmap.createBitmap(spots, w, h, Bitmap.Config.ARGB_8888)
+            paint.xfermode =
+                PorterDuffXfermode(if (lighter) PorterDuff.Mode.ADD else PorterDuff.Mode.SRC_OVER)
+            canvas.drawBitmap(layer, null, Rect(0, 0, w * size, h * size), paint)
+            layer.recycle()
+        }
+        return this
+    }
+
+    private fun Bitmap.compressed(): Bitmap {
+        val bytes = ByteArrayOutputStream()
+        compress(Bitmap.CompressFormat.JPEG, 97, bytes)
+        recycle()
+        return BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())
+    }
+
+    // Average error after removing the overall brightness change of the noise.
+    private fun error(a: Bitmap, b: Bitmap, area: Rect): Double {
+        fun read(from: Bitmap) =
+            IntArray(area.width() * area.height()).also {
+                from.getPixels(it, 0, area.width(), area.left, area.top, area.width(), area.height())
+            }
+        val p = read(a)
+        val q = read(b)
+        val d = DoubleArray(p.size) { (Color.green(p[it]) - Color.green(q[it])).toDouble() }
+        val mean = d.average()
+        return sqrt(d.sumOf { (it - mean).pow(2) } / d.size)
+    }
+
+    private fun clean(noisy: Bitmap, more: Sequence<Bitmap>): Bitmap {
+        val start = SystemClock.elapsedRealtime()
+        return PhotoCleaner(ctx).clean(noisy, more, 3200).also {
+            report("Cleaned in ${SystemClock.elapsedRealtime() - start} ms")
+        }
+    }
+
+    fun testDarkPhoto() {
+        val truth = room()
+        val noisy = room().withNoise(1)
+        val more =
+            (1..5).map { room(7f * it, -5f * it, hand = it > 2).withNoise(1L + it).compressed() }
+        val single = clean(noisy, emptySequence())
+        val merged = clean(noisy, more.asSequence())
+        val wall = Rect(300, 300, 1500, 1500)
+        val corner = Rect(1600, 2200, 2100, 2700)
+        val before = error(noisy, truth, wall)
+        val one = error(single, truth, wall)
+        val six = error(merged, truth, wall)
+        report("Noise %.2f, one exposure %.2f, six exposures %.2f".format(before, one, six))
+        val cornerBefore = error(noisy, truth, corner)
+        val cornerAfter = error(merged, truth, corner)
+        report("Corner with a moving hand %.2f -> %.2f".format(cornerBefore, cornerAfter))
+        assertTrue(one < before * .6)
+        assertTrue(six < one)
+        assertTrue(cornerAfter < cornerBefore)
+        listOf(truth, noisy, single, merged).forEach { it.recycle() }
+    }
+
+    fun testLinesUpExposures() {
+        val wall = room().withNoise(1)
+        Egl(background = true).use {
+            val merger = ExposureMerger(ctx, Frame(W, H).also { it.write(wall) }, .032f)
+            for (i in 1..5) {
+                val next = room(7f * i, -5f * i).withNoise(1L + i)
+                assertTrue(merger.add(next))
+                next.recycle()
+                val x = merger.movement[0] * W
+                val y = merger.movement[3] * H
+                report("Moved %.2f %.2f, true %d %d".format(x, y, 7 * i, -5 * i))
+                assertEquals(7f * i, x, 1f)
+                assertEquals(-5f * i, y, 1f)
+            }
+        }
+        wall.recycle()
+    }
+
+    fun testDevelopsASmallPhoto() {
+        val exposures =
+            (0..5).map {
+                val bytes = ByteArrayOutputStream()
+                val picture = room(3f * it, -2f * it).withNoise(it + 1L)
+                picture.compress(Bitmap.CompressFormat.JPEG, 97, bytes)
+                picture.recycle()
+                bytes.toByteArray()
+            }
+        val start = SystemClock.elapsedRealtime()
+        val photo =
+            PhotoDeveloper(ctx)
+                .develop(Shot(exposures, null, 3200), Treatment(true, true), PhotoSize.SMALL)
+        val time = SystemClock.elapsedRealtime() - start
+        val bytes = ByteArrayOutputStream()
+        photo.compress(Bitmap.CompressFormat.JPEG, 96, bytes)
+        val kb = exposures[0].size / 1024
+        report("${photo.width}x${photo.height} in $time ms, $kb KB -> ${bytes.size() / 1024} KB")
+        assertEquals(1440, photo.width)
+        assertEquals(1920, photo.height)
+        photo.recycle()
+    }
+
+    fun testKeepsBrightDetail() {
+        val random = Random(8)
+        val dots =
+            IntArray(1024 * 1024) {
+                val v = 90 + random.nextInt(80)
+                Color.rgb(v, v, v / 2)
+            }
+        val leaves = Bitmap.createBitmap(dots, 1024, 1024, Bitmap.Config.ARGB_8888)
+        val out = PhotoCleaner(ctx).clean(leaves, iso = 100)
+        val change = error(out, leaves, Rect(0, 0, 1024, 1024))
+        report("Fine bright detail of 23 changed by %.2f".format(change))
+        assertTrue(change < 2)
+        leaves.recycle()
+        out.recycle()
+    }
+
+    private companion object {
+        const val W = 2448
+        const val H = 3264
+    }
+}

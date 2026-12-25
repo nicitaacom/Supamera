@@ -10,6 +10,7 @@ Other paths start at the repository root.
 | Camera, focus, recording | `MainActivity.kt`, `CameraEngine.kt`, `RecordingRelay.kt` |
 | Viewfinder, controls, settings | `Preview.kt`, `FinderViews.kt`, `Ui.kt`, `Menus.kt`, `Settings.kt` |
 | Looks, shaders, video export | `Core.kt`, `app/src/main/assets/`, `Movie.kt`, `RenderService.kt` |
+| Photo cleaning, merging, size | `photo/PhotoDeveloper.kt` runs every step, one class per step in `photo/` |
 | Gallery, edits, saved files | `Gallery.kt`, `MediaViewer.kt`, `PhotoEnhancer.kt`, `Library.kt` |
 | Wi-Fi updates | `AppUpdates.kt`, `UpdatePolicy.kt`, `app/src/release/AndroidManifest.xml` |
 | Version, Android requirements | `app/build.gradle`, `app/src/main/AndroidManifest.xml` |

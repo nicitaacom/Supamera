@@ -10,6 +10,7 @@ import android.text.TextUtils
 import android.view.*
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
+import com.nicitaacom.supamera.photo.PhotoDeveloper
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -417,8 +418,7 @@ private class MediaViewer(
             val result = runCatching {
                 val full = decodePhoto(ImageDecoder.createSource(host.contentResolver, photo.uri))
                 try {
-                    val colors = AiColor.forPhoto(host, full)
-                    Enhanced(enhancePhoto(host, full, colors) { generation != id })
+                    Enhanced(PhotoDeveloper(host).improve(full) { generation != id })
                 } finally {
                     full.recycle()
                 }

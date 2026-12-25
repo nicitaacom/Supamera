@@ -411,7 +411,9 @@ internal fun MainActivity.editMedia(item: Item, changed: () -> Unit = {}) {
                         } else
                             Library(this)
                                 .savePhoto(
-                                    ImageDecoder.createSource(contentResolver, item.uri),
+                                    decodePhoto(
+                                        ImageDecoder.createSource(contentResolver, item.uri)
+                                    ),
                                     grade,
                                     dest,
                                     prefs.quality,

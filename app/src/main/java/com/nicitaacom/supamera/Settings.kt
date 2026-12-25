@@ -3,6 +3,7 @@ package com.nicitaacom.supamera
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.view.Display
+import com.nicitaacom.supamera.photo.PhotoSize
 import kotlin.reflect.KProperty
 import org.json.JSONArray
 import org.json.JSONObject
@@ -167,6 +168,10 @@ class Settings(context: Context) {
     var hdr by Setting(false)
     var raw by Setting(false)
     var quality by Setting(96)
+    var smallPhotos by Setting(true)
+    val longestSide
+        get() = if (smallPhotos) PhotoSize.SMALL else Int.MAX_VALUE
+
     var quick by Setting(true)
     var lockTools by Setting(true)
     var showFilms by Setting(true)

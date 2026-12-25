@@ -13,6 +13,7 @@ import android.media.*
 import android.os.*
 import android.util.Range
 import android.view.Surface
+import com.nicitaacom.supamera.photo.Shot
 import java.io.File
 import kotlin.math.*
 
@@ -36,7 +37,10 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
 
         fun shutter() {}
 
-        fun photo(jpeg: ByteArray, raw: File?)
+        /** The photo needs several exposures. The phone should not move until they are done. */
+        fun holdStill() {}
+
+        fun photo(shot: Shot)
     }
 
     private val worker = HandlerThread("Camera2", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
@@ -83,7 +87,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     private var captureToken = 0
     private var shutterToken = 0
     private var photoRotation = 0
-    private var pendingJpeg: ByteArray? = null
+    private val exposures = ArrayList<ByteArray>()
+    private var wanted = 1
     private var pendingRaw: Image? = null
     private var photoResult: TotalCaptureResult? = null
     private var still = false
@@ -108,7 +113,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         still = false
         pendingRaw?.close()
         pendingRaw = null
-        pendingJpeg = null
+        exposures.clear()
         photoResult = null
         jpeg?.close()
         raw?.close()
@@ -385,8 +390,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                                 reader.acquireNextImage()?.use { image ->
                                     if (still) {
                                         val b = image.planes[0].buffer
-                                        pendingJpeg =
-                                            ByteArray(b.remaining()).also { bytes -> b.get(bytes) }
+                                        exposures += ByteArray(b.remaining()).also { b.get(it) }
                                         deliverPhoto()
                                     }
                                 }
@@ -705,7 +709,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         }
     }
 
-    fun take(rotation: Int) {
+    /** With [merge], a dark scene gets several exposures instead of one. */
+    fun take(rotation: Int, merge: Boolean = false) {
         h.post {
             if (still || session == null || jpeg == null) {
                 report("Camera is busy")
@@ -714,13 +719,18 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             photoRotation = rotation
             pendingRaw?.close()
             pendingRaw = null
-            pendingJpeg = null
+            exposures.clear()
             photoResult = null
             still = true
             val token = ++captureToken
+            // A flash lights the scene. RAW needs its one matching exposure.
+            val single = !merge || raw != null || opts.flash != 0
+            wanted = if (single) 1 else Shot.exposuresFor(iso)
+            if (wanted > 1) ui.post { listener.holdStill() }
             try {
-                session!!.capture(
-                    request(true).build(),
+                val exposure = request(true).build()
+                session!!.captureBurst(
+                    List(wanted) { exposure },
                     object : CameraCaptureSession.CaptureCallback() {
                         override fun onCaptureStarted(
                             s: CameraCaptureSession,
@@ -747,7 +757,9 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                             r: Rq,
                             f: CaptureFailure,
                         ) {
-                            if (token == captureToken && s === session && still) {
+                            if (token != captureToken || s !== session || !still) return
+                            if (--wanted > 0) deliverPhoto()
+                            else {
                                 still = false
                                 report("Image capture failed")
                             }
@@ -758,7 +770,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 h.postDelayed(
                     {
                         if (still && captureToken == token) {
-                            if (pendingJpeg != null) deliverPhoto(true)
+                            if (exposures.isNotEmpty()) deliverPhoto(true)
                             else {
                                 still = false
                                 report("Image capture timed out")
@@ -781,13 +793,14 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     }
 
     private fun deliverPhoto(timeout: Boolean = false) {
-        val bytes = pendingJpeg ?: return
-        if (!still || (!timeout && raw != null && (pendingRaw == null || photoResult == null)))
-            return
+        if (!still || exposures.isEmpty()) return
+        val rawMissing = raw != null && (pendingRaw == null || photoResult == null)
+        if (!timeout && (rawMissing || exposures.size < wanted)) return
         // The JPEG reader and capture callbacks can reach the camera thread in either order.
         notifyShutter()
         still = false
-        pendingJpeg = null
+        val pictures = exposures.toList()
+        exposures.clear()
         val result = photoResult
         photoResult = null
         val img = pendingRaw
@@ -805,7 +818,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                     .getOrNull()
             }
         if (raw != null && dng == null) warn("RAW unavailable. Saving JPEG.")
-        ui.post { listener.photo(bytes, dng) }
+        val sensitivity = result?.get(CaptureResult.SENSOR_SENSITIVITY) ?: iso
+        ui.post { listener.photo(Shot(pictures, dng, sensitivity)) }
     }
 
     fun start(r: Route, rotation: Int, audio: Boolean) {

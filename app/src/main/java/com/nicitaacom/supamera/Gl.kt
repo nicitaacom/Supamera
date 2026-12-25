@@ -1,6 +1,7 @@
 package com.nicitaacom.supamera
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.*
 import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
@@ -174,7 +175,8 @@ fun screen(w: Int, h: Int) {
     glViewport(0, 0, w, h)
 }
 
-class Frame(val w: Int, val h: Int) : Closeable {
+/** A [deep] frame has 10 bits per color, so faint shadow tones survive several passes. */
+class Frame(val w: Int, val h: Int, val deep: Boolean = false) : Closeable {
     val id = texture()
     private val fbo = IntArray(1)
     /** Changes whenever the picture may have been redrawn. */
@@ -182,7 +184,9 @@ class Frame(val w: Int, val h: Int) : Closeable {
         private set
 
     init {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
+        val size = if (deep) GL_RGB10_A2 else GL_RGBA8
+        val type = if (deep) GL_UNSIGNED_INT_2_10_10_10_REV else GL_UNSIGNED_BYTE
+        glTexImage2D(GL_TEXTURE_2D, 0, size, w, h, 0, GL_RGBA, type, null)
         glGenFramebuffers(1, fbo, 0)
         target()
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, id, 0)
@@ -204,6 +208,13 @@ class Frame(val w: Int, val h: Int) : Closeable {
         edits++
         glBindFramebuffer(GL_FRAMEBUFFER, fbo[0])
         glViewport(0, 0, w, h)
+    }
+
+    /** Copies a picture of the same size into this frame. */
+    fun write(picture: Bitmap) {
+        edits++
+        glBindTexture(GL_TEXTURE_2D, id)
+        GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, picture)
     }
 
     fun read(buffer: ByteBuffer) {

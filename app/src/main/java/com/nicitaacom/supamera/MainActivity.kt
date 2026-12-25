@@ -15,8 +15,11 @@ import android.os.*
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.view.*
 import android.widget.*
+import com.nicitaacom.supamera.photo.PhotoDeveloper
+import com.nicitaacom.supamera.photo.PhotoSize
+import com.nicitaacom.supamera.photo.Shot
+import com.nicitaacom.supamera.photo.Treatment
 import java.io.File
-import java.nio.ByteBuffer
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -818,7 +821,8 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 camera.start(route(), angle, sound)
             } else {
                 burstLeft = if (burst) 3 else 1
-                camera.take(rotation)
+                val clean = savedGrade?.let { treatment(it.look).clean } == true
+                camera.take(rotation, merge = clean && !burst)
             }
         }
         go()
@@ -854,12 +858,11 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             if (index < 0) g.look
             else softened(STOCK[index]).copy(name = prefs.stocks[index].name)
         // The color model sets exposure itself. A second lift would wash out the picture.
-        return if (enhances(look)) g.copy(look = look, smart = false, low = false)
+        return if (treatment(look).color) g.copy(look = look, smart = false, low = false)
         else g.copy(look = look)
     }
 
-    // Night brings its own light and noise treatment.
-    private fun enhances(look: Look) = prefs.aiColor && !look.night
+    private fun treatment(look: Look) = Treatment(prefs.aiColor, look)
 
     override fun started(route: Route) {
         pending = false
@@ -955,7 +958,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
                 resumesUs = route.resumesUs,
                 inputFps = route.plan.input.fps,
                 timestamp = capturedStamp,
-                aiColor = enhances(grade.look),
+                aiColor = treatment(grade.look).color,
             )
         val dest = prefs.destination(true, grade.look, out.fps, "${out.height}p", recordDate)
         if (!isDestroyed && active) {
@@ -973,10 +976,17 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
         if (active && pending && !video) overlay.snap()
     }
 
-    override fun photo(jpeg: ByteArray, raw: File?) {
+    override fun holdStill() {
+        if (active && pending && !video) message("Hold still…")
+    }
+
+    override fun photo(shot: Shot) {
+        if (active && pending && shot.exposures.size > 1) message("You can move. Cleaning up…")
+        val raw = shot.raw
         val base = savedGrade ?: grade()
         val answer = scene
-        val resolution = "${lens.jpeg.width}x${lens.jpeg.height}"
+        val longest = prefs.longestSide
+        val resolution = "${PhotoSize(lens.jpeg.width, lens.jpeg.height).within(longest)}"
         val date = recordDate
         val lib = Library(applicationContext)
         val quality = prefs.quality
@@ -987,12 +997,11 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
             val dest = prefs.destination(false, g.look, 0, resolution, date)
             val result = runCatching {
                 lib.savePhoto(
-                    ImageDecoder.createSource(ByteBuffer.wrap(jpeg)),
+                    PhotoDeveloper(applicationContext).develop(shot, treatment(g.look), longest),
                     g,
                     dest,
                     quality,
                     timestamp = timestamp,
-                    aiColor = enhances(g.look),
                 )
             }
             val rawSaved =

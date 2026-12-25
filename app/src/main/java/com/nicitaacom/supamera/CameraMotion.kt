@@ -7,6 +7,23 @@ class LumaPicture(val w: Int, val h: Int) {
     val fine = FloatArray(w * h)
     val coarse = FloatArray((w / 2) * (h / 2))
 
+    /** Blur away grain, which would otherwise pull the match toward a wrong position. */
+    fun soften(times: Int) {
+        val line = FloatArray(max(w, h))
+        fun blur(start: Int, step: Int, count: Int) {
+            for (i in 0 until count) line[i] = fine[start + i * step]
+            for (i in 0 until count) {
+                val sides = line[max(0, i - 1)] + line[min(count - 1, i + 1)]
+                fine[start + i * step] = line[i] / 2 + sides / 4
+            }
+        }
+        repeat(times) {
+            for (y in 0 until h) blur(y * w, 1, w)
+            for (x in 0 until w) blur(x, w, h)
+        }
+        shrink()
+    }
+
     fun shrink() {
         val cw = w / 2
         for (y in 0 until h / 2) for (x in 0 until cw) {
@@ -21,7 +38,12 @@ class LumaPicture(val w: Int, val h: Int) {
  * repeated lettering or keys match their neighbors by mistake and tear the picture apart when each
  * block moves separately. The whole picture has a single good match.
  */
-class CameraMotion(private val w: Int, private val h: Int) {
+class CameraMotion(
+    private val w: Int,
+    private val h: Int,
+    /** Brightness differences below this always count. Larger ones may be a passing subject. */
+    private val trustedDifference: Float = 4f,
+) {
     /** Horizontal, then vertical movement as fractions of the picture: center, across, down. */
     val move = FloatArray(6)
     /** Like [move], but kept when the match is too weak for drawing new frames. Zero if unknown. */
@@ -165,7 +187,7 @@ class CameraMotion(private val w: Int, private val h: Int) {
                 square += diff * diff
                 total += abs(diff)
             }
-            tolerance = max(4f, 2 * square / max(total, 1f))
+            tolerance = max(trustedDifference, 2 * square / max(total, 1f))
             square = 0f
             total = 0f
         }
@@ -195,7 +217,7 @@ class CameraMotion(private val w: Int, private val h: Int) {
             }
         }
         // Tighten the limit for the next step from this one's leftovers.
-        tolerance = max(4f, 2 * square / max(total, 1f))
+        tolerance = max(trustedDifference, 2 * square / max(total, 1f))
         if (count < 64) return
         for (i in 1..6) for (j in 0 until i) normal[i][j] = normal[j][i]
         // Resist the rotation that noise suggests on a blank wall.

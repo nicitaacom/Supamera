@@ -6,6 +6,7 @@ import android.media.*
 import android.os.Bundle
 import android.test.InstrumentationTestCase
 import android.view.*
+import com.nicitaacom.supamera.photo.Shot
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -43,10 +44,11 @@ class SensorTest : InstrumentationTestCase(), CameraEngine.Listener {
         events.offer("shutter")
     }
 
-    override fun photo(jpeg: ByteArray, raw: File?) {
-        image = jpeg
-        bytes = jpeg.size
-        raw?.delete()
+    override fun photo(shot: Shot) {
+        image = shot.exposures.first()
+        bytes = image.size
+        report("Exposures ${shot.exposures.size} at ISO ${shot.iso}")
+        shot.raw?.delete()
         events.offer("photo")
     }
 
@@ -213,7 +215,7 @@ class SensorTest : InstrumentationTestCase(), CameraEngine.Listener {
                 engine.open(lens, texture, Controls(video = false))
                 expect("ready")
                 Thread.sleep(450)
-                engine.take(90)
+                engine.take(90, merge = true)
                 expect("shutter")
                 expect("photo")
                 report("Photo bytes $bytes")

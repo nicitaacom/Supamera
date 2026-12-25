@@ -4,6 +4,7 @@ import android.media.*
 import android.text.*
 import android.view.*
 import android.widget.*
+import com.nicitaacom.supamera.photo.PhotoSize
 import java.time.LocalDateTime
 import kotlin.math.*
 
@@ -64,7 +65,16 @@ fun MainActivity.formatMenu(clip: Boolean = video) {
     val p = prefs
     if (!clip) {
         val d = sheet("Photo quality")
-        d.note("${lens.jpeg.width} × ${lens.jpeg.height} pixels  ·  ${lens.name}")
+        val full = PhotoSize(lens.jpeg.width, lens.jpeg.height)
+        fun pixels() = "${full.within(p.longestSide)} pixels  ·  ${lens.name}"
+        val size = d.note(pixels())
+        d.toggle("Smaller photos", p.smallPhotos) {
+            p.smallPhotos = it
+            size.text = pixels()
+        }
+        d.note(
+            "Fits photos within ${PhotoSize.SMALL} pixels to keep files small. Turn it off for the full size, for example to crop later."
+        )
         d.slider("JPEG quality", p.quality, 65, 100, { "$it%" }) { p.quality = it }
         if (lens.raw)
             d.toggle("Also save RAW (DNG)", p.raw) {
@@ -232,7 +242,7 @@ fun MainActivity.settingsMenu() {
         d.dismiss()
         formatMenu(true)
     }
-    d.line("Photo quality", "${p.quality}%") {
+    d.line("Photo quality", if (p.smallPhotos) "Small" else "Full size") {
         d.dismiss()
         formatMenu(false)
     }

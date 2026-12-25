@@ -2,14 +2,12 @@ package com.nicitaacom.supamera
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.opengl.GLES30.*
+import com.nicitaacom.supamera.photo.PhotoSize
+import com.nicitaacom.supamera.photo.scaledTo
 import java.io.File
 import java.nio.ByteBuffer
-import kotlin.math.min
 
 /** Runs [ColorModel] on photos and clips. Everything stays on the phone. */
 internal object AiColor {
@@ -25,20 +23,10 @@ internal object AiColor {
 
     private fun planes(source: Bitmap): FloatArray {
         val n = ColorModel.INPUT
-        // Halve large photos step by step. One jump would skip most of the pixels.
-        var picture = source
-        while (min(picture.width, picture.height) >= n * 2) {
-            val half =
-                Bitmap.createScaledBitmap(picture, picture.width / 2, picture.height / 2, true)
-            if (picture !== source) picture.recycle()
-            picture = half
-        }
-        val small = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        Canvas(small).drawBitmap(picture, null, Rect(0, 0, n, n), Paint(Paint.FILTER_BITMAP_FLAG))
-        if (picture !== source) picture.recycle()
+        val small = source.scaledTo(PhotoSize(n, n))
         val pixels = IntArray(n * n)
         small.getPixels(pixels, 0, n, 0, 0, n, n)
-        small.recycle()
+        if (small !== source) small.recycle()
         return FloatArray(3 * n * n) {
             (pixels[it % (n * n)] shr (16 - 8 * (it / (n * n))) and 255) / 255f
         }
