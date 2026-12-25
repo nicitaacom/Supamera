@@ -496,6 +496,19 @@ class Sheet(
         return tv
     }
 
+    /** A picture with advice that helps more than the settings below it. */
+    fun tip(picture: Int, title: String, text: String) {
+        val card =
+            host.row(true).apply {
+                background = host.round(RAISED, 14)
+                pad(14)
+            }
+        card.add(ImageView(host).apply { setImageResource(picture) }, MATCH, 150)
+        card.add(host.label(title, 16f, color, true), MATCH, WRAP, gap = 8)
+        card.add(host.label(text, 13f).apply { setLineSpacing(0f, 1.14f) }, MATCH, WRAP, gap = 4)
+        body.add(card, MATCH, WRAP, gap = 6)
+    }
+
     private fun buttonView(text: String, highlight: Boolean, click: () -> Unit): TextView {
         val bg = if (highlight) color else season.surface()
         val v = host.chip(text, if (highlight) contrast(bg) else WHITE, bg, 14f, click)

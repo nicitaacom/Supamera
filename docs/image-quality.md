@@ -18,6 +18,14 @@ These are calculated from the sizes the phone reports, at the same shutter speed
 exposures give the rear camera about the same light, as long as the scene holds still.
 Moving subjects, the blurred background of a large lens and optical zoom stay ahead on the 5D.
 
+## Light first
+
+![A phone inside a ring light on a stand](../art/ring-light.svg)
+
+Twice the light on the subject helps as much as merging two exposures, and it also works for
+moving subjects. Try a window or a lamp in front of you, then a ring light on a stand.
+**Video format** shows the same tip.
+
 ## What Supamera uses
 
 | Layer | What it does | Code |

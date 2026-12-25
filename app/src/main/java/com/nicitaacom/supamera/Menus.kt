@@ -96,6 +96,11 @@ fun MainActivity.formatMenu(clip: Boolean = video) {
         if (video) camera.refreshInput()
         layoutHud()
     }
+    d.tip(
+        R.drawable.ring_light,
+        "Good light matters most",
+        "A ring light or a bright window in front of you improves a video more than any setting below. A stand keeps the phone still, so small text stays sharp.",
+    )
     lateinit var info: TextView
     fun refresh() {
         info.text = captureNote()

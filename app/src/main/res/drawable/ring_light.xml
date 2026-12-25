@@ -1,0 +1,46 @@
+<!-- Drawn from art/ring-light.svg. Change both together. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#1AF6D08A" android:pathData="M100,62a60,60 0,1 0,120 0a60,60 0,1 0,-120 0Z" />
+    <path android:fillColor="#24F6D08A" android:pathData="M107,62a53,53 0,1 0,106 0a53,53 0,1 0,-106 0Z" />
+    <path
+        android:pathData="M160,112V152M160,134L122,172M160,134L198,172M141,153H179"
+        android:strokeWidth="5"
+        android:strokeColor="#8D9099"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M118,62a42,42 0,1 0,84 0a42,42 0,1 0,-84 0Z"
+        android:strokeWidth="13"
+        android:strokeColor="#F6D08A" />
+    <path
+        android:pathData="M118,62a42,42 0,1 0,84 0a42,42 0,1 0,-84 0Z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFF6E2" />
+    <path
+        android:pathData="M160,88V106"
+        android:strokeWidth="5"
+        android:strokeColor="#8D9099" />
+    <path
+        android:fillColor="#17181C"
+        android:pathData="M149,34H171A5,5 0,0 1,176 39V85A5,5 0,0 1,171 90H149A5,5 0,0 1,144 85V39A5,5 0,0 1,149 34Z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#D5D7DD" />
+    <path android:fillColor="#F0B992" android:pathData="M152,56a8,8 0,1 0,16 0a8,8 0,1 0,-16 0Z" />
+    <path android:fillColor="#7FA6D9" android:pathData="M147,86V80A13,11 0,0 1,173 80V86Z" />
+    <path
+        android:pathData="M249,34a13,13 0,1 0,26 0a13,13 0,1 0,-26 0Z"
+        android:strokeWidth="5"
+        android:strokeColor="#CFE4FF" />
+    <path
+        android:pathData="M249,74a13,13 0,1 0,26 0a13,13 0,1 0,-26 0Z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFF1D0" />
+    <path
+        android:pathData="M249,114a13,13 0,1 0,26 0a13,13 0,1 0,-26 0Z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFC46B" />
+</vector>

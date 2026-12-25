@@ -10,6 +10,11 @@ Newest first. Every line comes from the commit history.
 3. Turn off the setting named there and capture the same scene again.
 4. Still bad? Compare with the older version. `git log v1.0.12..v1.0.13` lists every change between two tags.
 
+## 1.0.14 · 2026-12-25
+
+- **Video format** starts with a tip and a picture: good light helps more than any setting.
+- **Could get worse:** you scroll further to reach the settings on that screen.
+
 ## 1.0.13 · 2026-12-25
 
 | Improved | How | Measured on a SHARK 9 |
