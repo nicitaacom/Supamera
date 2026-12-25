@@ -117,12 +117,14 @@ fun MainActivity.formatMenu(clip: Boolean = video) {
         p.codec = it
         refresh()
     }
-    val stab = listOf("Off", "Standard", "Enhanced")
+    val stab = listOf("Off", "Light", "Walking")
     d.pick("Stabilization", stab[p.stability], stab) {
         p.stability = stab.indexOf(it)
         adjust(controls)
     }
-    d.note("Stabilization may crop the edges. Enhanced mode uses motion tracking during rendering.")
+    d.note(
+        "Walking smooths out steps while the video renders. It crops up to 20% of a shaky picture and nothing from a still one. Rendering takes longer."
+    )
     info =
         d.note(captureNote()).apply {
             setTextColor(accent)

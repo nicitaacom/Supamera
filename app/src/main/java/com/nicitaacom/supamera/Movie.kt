@@ -86,6 +86,12 @@ class Movie(private val ctx: Context) {
         job: Export,
         progress: (Int) -> Unit = {},
     ): Measurement {
+        // Learn the whole path first. Without it the clip still exports, only shaky.
+        val steady =
+            if (job.stability > 0)
+                steadyPath(input, job) { progress((it * STEADY_SHARE).toInt()) }
+            else null
+        val done = if (steady == null) 0 else STEADY_SHARE
         val mux = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val video = MediaExtractor()
         val audio = MediaExtractor()
@@ -247,13 +253,8 @@ class Movie(private val ctx: Context) {
             var lastFrameMs = 0L
             fun time() = tick * 1_000_000L / fps
             var lastProgress = -1
-            val crop =
-                when (job.stability) {
-                    1 -> .93f
-                    2 -> .86f
-                    else -> 1f
-                }
-            fun emit(id: Int, t: Float) {
+            val crop = steady?.crop ?: 1f
+            fun emit(id: Int) {
                 if (Thread.interrupted()) throw InterruptedException()
                 while (RenderService.capturing) Thread.sleep(60)
                 drain()
@@ -267,8 +268,9 @@ class Movie(private val ctx: Context) {
                     us / 1e6f,
                     sx * crop,
                     sy * crop,
-                    if (job.stability > 0) motion.offsetX(t) else 0f,
-                    if (job.stability > 0) motion.offsetY(t) else 0f,
+                    steady?.dx ?: 0f,
+                    steady?.dy ?: 0f,
+                    steady?.roll ?: 0f,
                 )
                 // The recording clock starts before the first picture. Pause jumps
                 // already include the wall time lost at each resume. Adding the
@@ -276,7 +278,7 @@ class Movie(private val ctx: Context) {
                 timestamp?.draw((begin + us) / 1000L)
                 display.swap(us * 1000)
                 tick++
-                val percent = (us * 100 / duration).toInt()
+                val percent = done + (us * (100 - done) / duration).toInt()
                 if (percent != lastProgress) {
                     lastProgress = percent
                     progress(percent)
@@ -332,6 +334,7 @@ class Movie(private val ctx: Context) {
                     val cut =
                         timeline.atCut(sourcePrev, sourceTime) ||
                             (sourcePrev >= 0 && sourceTime - sourcePrev >= 250_000)
+                    val from = sourcePrev
                     sourcePrev = sourceTime
                     val ts = sourceTime - timeline.removedUs
                     duration = end - begin - timeline.removedUs
@@ -354,12 +357,11 @@ class Movie(private val ctx: Context) {
                     }
                     if (prev >= 0) {
                         val first = time() + begin
-                        if (first < ts || job.stability > 0) {
+                        if (first < ts) {
                             val need =
-                                job.stability > 0 ||
-                                    first > prev + 500 && first < ts - 500 ||
+                                first > prev + 500 && first < ts - 500 ||
                                     first + 1_000_000L / fps < ts - 500
-                            if (need && !cut) motion.estimate(a, b, job.stability)
+                            if (need && !cut) motion.estimate(a, b)
                             while (time() + begin < ts && time() < duration) {
                                 val t =
                                     ((time() + begin - prev).toFloat() / (ts - prev)).coerceIn(
@@ -369,9 +371,12 @@ class Movie(private val ctx: Context) {
                                 val id =
                                     if (need && !cut) motion.between(a, b, t)
                                     else if (t < .5f) a.id else b.id
-                                emit(id, t)
+                                val shown =
+                                    if (need && !cut) motion.phase(t) else if (t < .5f) 0f else 1f
+                                // Hold the smooth path still while a cut holds the picture.
+                                steady?.place(from, sourceTime, shown, if (cut) shown else t)
+                                emit(id)
                             }
-                            if (cut && job.stability > 0) motion.reset()
                         }
                     }
                     val swap = a
@@ -384,7 +389,8 @@ class Movie(private val ctx: Context) {
                     break
             }
             check(prev >= 0) { "No frames decoded" }
-            while (time() < duration) emit(a.id, 1f)
+            steady?.place(sourcePrev, sourcePrev, 1f, 1f)
+            while (time() < duration) emit(a.id)
             enc.signalEndOfInputStream()
             drain(true)
             check(encoded.toLong() == tick) { "Encoder dropped frames ($encoded / $tick)" }
@@ -408,5 +414,19 @@ class Movie(private val ctx: Context) {
             "Incorrect playback rate"
         }
         return result
+    }
+
+    private fun steadyPath(input: File, job: Export, progress: (Float) -> Unit) =
+        try {
+            PathReader.read(ctx, input, job, progress)
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Supamera", "Could not read the camera path", e)
+            null
+        }
+
+    private companion object {
+        const val STEADY_SHARE = 40
     }
 }

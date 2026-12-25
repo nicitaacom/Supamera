@@ -24,6 +24,8 @@ class LumaPicture(val w: Int, val h: Int) {
 class CameraMotion(private val w: Int, private val h: Int) {
     /** Horizontal, then vertical movement as fractions of the picture: center, across, down. */
     val move = FloatArray(6)
+    /** Like [move], but kept when the match is too weak for drawing new frames. Zero if unknown. */
+    val likely = FloatArray(6)
     private val reach = min(12, min(w, h) / 6)
     private val side = reach * 2 + 1
     private val costs = FloatArray(side * side)
@@ -67,6 +69,8 @@ class CameraMotion(private val w: Int, private val h: Int) {
         val tiny =
             abs(found[0]) + (abs(found[1]) + abs(found[2])) / 2 < 1f / w &&
                 abs(found[3]) + (abs(found[4]) + abs(found[5])) / 2 < 1f / h
+        // Blurred steps match less well. The direction still helps to hold the picture steady.
+        if (matched <= still * .9f) found.copyInto(likely) else likely.fill(0f)
         val trusted = matched <= still * if (tiny) 1f else .6f
         if (trusted) found.copyInto(move)
         return trusted

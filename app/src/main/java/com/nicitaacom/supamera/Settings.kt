@@ -148,7 +148,7 @@ class Settings(context: Context) {
     var percent by Setting(60)
     var custom by Setting(0)
     var codec by Setting("Auto")
-    var stability by Setting(0)
+    var stability by Setting(2)
     var audio by Setting(128)
     var mic by Setting("")
     var template by Setting(DEFAULT_NAME)

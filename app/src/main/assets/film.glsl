@@ -121,7 +121,12 @@ void main() {
     vec3 clean=cleanNight(uv,center,src(uv-x),src(uv+x),src(uv-y),src(uv+y));
     color=vec4(mix(center,steadyNight(clean),options.x),1.);
 #else
-    vec2 p = (uv-.5)*transform.xy+.5+transform.zw;
+    vec2 p = (uv-.5)*transform.xy;
+#ifndef LIVE_CAMERA
+    float wide=pixel.y/pixel.x; // Turn in real pixels, or the picture would skew.
+    p=vec2(cos(roll)*p.x-sin(roll)*p.y/wide, sin(roll)*p.x*wide+cos(roll)*p.y);
+#endif
+    p+=.5+transform.zw;
     vec2 radius = abs(uv-.5)*2.;
     float stamp=floor(time*24.);
     float vhs=damage.w;

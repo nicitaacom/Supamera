@@ -373,6 +373,7 @@ class Film(
         sy: Float = 1f,
         dx: Float = 0f,
         dy: Float = 0f,
+        roll: Float = 0f,
     ) {
         val l = g.look
         if (!denoiseOnly && current != l.lut) loadLut(l.lut)
@@ -396,6 +397,7 @@ class Film(
             if (!live) {
                 bind("colors", colors, 3, GL_TEXTURE_3D)
                 f("learned", if (hasColors) 1f else 0f)
+                f("roll", roll)
             }
             f("neutral", if (g.neutral) 1f else 0f)
             f("night", if (l.night) 1f else 0f)

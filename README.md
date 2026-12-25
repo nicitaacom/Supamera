@@ -105,6 +105,8 @@ The video renderer works from the original camera timestamps. It creates interme
 
 Each intermediate image shifts one real exposure as a whole, following the camera's pan, roll and zoom. Text and straight edges keep their shape. Subjects moving on their own keep the camera's frame rate. If no single camera movement explains the change between two exposures, the export repeats the nearer exposure.
 
+**Settings → Video & audio → Stabilization** starts on **Walking**. After you tap STOP, Supamera reads the whole recording, finds how the camera moved and renders along a smooth path. It shifts and turns the picture, so a shaky clip loses up to 20% of its edges. A still shot keeps the whole picture. **Light** crops up to 10%. **Off** keeps every edge and renders faster. Blur from a hard step stays in the recording, so bright light gives the cleanest result.
+
 ## Timestamp and guides
 
 Tap **Stamp** above the bottom-right capture button, or open **Settings → Timestamp**. Stamping starts off. Enable **Stamp photos and videos** and choose a swatch or a six-digit hex color, a date pattern, one of five fonts, and a size from 16 to 84 px at 1080p. Size scales with the short edge of the picture. The viewfinder moves the preview above controls. The final stamp sits in the lower-right corner of the JPEG or video. RAW files stay untouched.
