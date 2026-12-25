@@ -13,6 +13,7 @@ android {
         versionCode 13
         versionName '1.0.12'
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
+        manifestPlaceholders = [label: 'Supamera']
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -20,11 +21,20 @@ android {
     }
     kotlinOptions { jvmTarget = '17' }
     buildTypes {
-        debug { applicationIdSuffix '.debug' }
+        // -PlabSuffix=.lab tests beside a Lab that was signed on another computer.
+        debug { applicationIdSuffix findProperty('labSuffix') ?: '.debug' }
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+        // A separate copy to try changes beside the daily Supamera without its signing key.
+        next {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix '.next'
+            manifestPlaceholders = [label: 'Supamera Next']
+            signingConfig signingConfigs.debug
         }
     }
     useLibrary 'android.test.runner'
