@@ -148,12 +148,11 @@ class Program(fragment: String) {
     fun release() = glDeleteProgram(id)
 }
 
+private val INCLUDE = Regex("#include \"(.+)\"")
+
 private fun Context.shaderSource(name: String): String {
-    val source = assets.open("$name.glsl").bufferedReader().use { it.readText() }
-    val include = if (name == "enhance") "enhance_model.glsl" else "gate.glsl"
-    val marker = "#include \"$include\""
-    if (marker !in source) return source
-    return source.replace(marker, assets.open(include).bufferedReader().use { it.readText() })
+    fun read(file: String) = assets.open(file).bufferedReader().use { it.readText() }
+    return INCLUDE.replace(read("$name.glsl")) { Regex.escapeReplacement(read(it.groupValues[1])) }
 }
 
 fun Context.shader(name: String) = Program(shaderSource(name))

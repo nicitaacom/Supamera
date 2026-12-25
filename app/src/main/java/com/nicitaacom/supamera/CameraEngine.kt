@@ -13,6 +13,7 @@ import android.media.*
 import android.os.*
 import android.util.Range
 import android.view.Surface
+import com.nicitaacom.supamera.photo.SensorReader
 import com.nicitaacom.supamera.photo.Shot
 import java.io.File
 import kotlin.math.*
@@ -57,6 +58,9 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
     private var texture: SurfaceTexture? = null
     private var jpeg: ImageReader? = null
     private var raw: ImageReader? = null
+    private var sensor: SensorReader? = null
+    /** Lenses that list sensor data but do not deliver it. */
+    private val withoutSensor = HashSet<String>()
     private var rec: MediaRecorder? = null
     private var target: Surface? = null
     private var persistent: Surface? = null
@@ -117,8 +121,10 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         photoResult = null
         jpeg?.close()
         raw?.close()
+        sensor?.close()
         jpeg = null
         raw = null
+        sensor = null
     }
 
     private fun closeDevice() {
@@ -418,11 +424,19 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                                     )
                                 }
                     }
+                if (raw == null && lens.id !in withoutSensor)
+                    sensor = lens.sensor?.let { SensorReader(it, h) }
             }
             configure()
         } catch (e: Exception) {
             report("Preview failed. ${e.message.orEmpty().take(80)}")
         }
+    }
+
+    /** Merge normal photos from now on. */
+    internal fun doWithoutSensor() {
+        withoutSensor += lens.id
+        makePreview()
     }
 
     private fun configure() {
@@ -434,6 +448,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                 relay?.surface ?: target ?: persistent,
                 jpeg?.surface,
                 raw?.surface,
+                sensor?.surface,
             )
         val cb =
             object : CameraCaptureSession.StateCallback() {
@@ -478,6 +493,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
                             releaseInput()
                             makePreview()
                         }
+                        sensor != null -> doWithoutSensor()
                         raw != null -> {
                             makePreview(false)
                             warn("RAW unavailable with this lens. Using JPEG.")
@@ -520,7 +536,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             }
         }
 
-    private fun request(photo: Boolean = false): Rq.Builder {
+    /** A photo goes to the JPEG reader unless [into] names another place. */
+    private fun request(photo: Boolean = false, into: Surface? = null): Rq.Builder {
         val format = route?.plan?.input?.takeIf { relay == null }
         val template =
             when {
@@ -531,7 +548,7 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
         val b = device!!.createCaptureRequest(template)
         with(b) {
             if (photo) {
-                addTarget(jpeg!!.surface)
+                addTarget(into ?: jpeg!!.surface)
                 raw?.let { addTarget(it.surface) }
                 set(Rq.JPEG_ORIENTATION, photoRotation)
                 set(Rq.JPEG_QUALITY, 100.toByte())
@@ -727,64 +744,96 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             val token = ++captureToken
             // A flash lights the scene. RAW needs its one matching exposure.
             val single = !merge || raw != null || opts.flash != 0
-            wanted = if (single) 1 else Shot.exposuresFor(iso)
-            if (wanted > 1) ui.post { listener.holdStill() }
-            try {
-                val exposure = request(true).build()
-                session!!.captureBurst(
-                    List(wanted) { exposure },
-                    object : CameraCaptureSession.CaptureCallback() {
-                        override fun onCaptureStarted(
-                            s: CameraCaptureSession,
-                            r: Rq,
-                            timestamp: Long,
-                            frameNumber: Long,
-                        ) {
-                            if (token == captureToken && s === session && still) notifyShutter()
-                        }
+            val count = if (single) 1 else Shot.exposuresFor(iso)
+            if (count > 1) ui.post { listener.holdStill() }
+            val reader = sensor?.takeIf { count > 1 && lens.id !in withoutSensor }
+            if (reader == null) takePhotos(count, token)
+            else takeSeries(reader, count, token)
+        }
+    }
 
-                        override fun onCaptureCompleted(
-                            s: CameraCaptureSession,
-                            r: Rq,
-                            result: TotalCaptureResult,
-                        ) {
-                            if (token == captureToken && s === session && still) {
-                                photoResult = result
-                                deliverPhoto()
-                            }
-                        }
-
-                        override fun onCaptureFailed(
-                            s: CameraCaptureSession,
-                            r: Rq,
-                            f: CaptureFailure,
-                        ) {
-                            if (token != captureToken || s !== session || !still) return
-                            if (--wanted > 0) deliverPhoto()
-                            else {
-                                still = false
-                                report("Image capture failed")
-                            }
-                        }
-                    },
-                    h,
-                )
-                h.postDelayed(
-                    {
-                        if (still && captureToken == token) {
-                            if (exposures.isNotEmpty()) deliverPhoto(true)
-                            else {
-                                still = false
-                                report("Image capture timed out")
-                            }
-                        }
-                    },
-                    6000,
-                )
-            } catch (e: Exception) {
-                still = false
-                report("Photo unavailable")
+    /** Sensor data first, then one normal photo for its colors. */
+    private fun takeSeries(reader: SensorReader, count: Int, token: Int) {
+        val crop = lens.crop(opts.zoom)
+        val w = lens.active.width().toFloat()
+        val height = lens.active.height().toFloat()
+        val area = RectF(crop.left / w, crop.top / height, crop.right / w, crop.bottom / height)
+        fun current() = still && token == captureToken
+        try {
+            reader.capture(
+                session!!,
+                request(true, reader.surface).build(),
+                count,
+                area,
+                photoRotation,
+                { if (current()) notifyShutter() },
+            ) { success ->
+                if (!success) withoutSensor += lens.id
+                if (current()) takePhotos(if (success) 1 else count, token)
             }
+        } catch (e: Exception) {
+            withoutSensor += lens.id
+            takePhotos(count, token)
+        }
+    }
+
+    private fun takePhotos(count: Int, token: Int) {
+        wanted = count
+        try {
+            val exposure = request(true).build()
+            session!!.captureBurst(
+                List(count) { exposure },
+                object : CameraCaptureSession.CaptureCallback() {
+                    override fun onCaptureStarted(
+                        s: CameraCaptureSession,
+                        r: Rq,
+                        timestamp: Long,
+                        frameNumber: Long,
+                    ) {
+                        if (token == captureToken && s === session && still) notifyShutter()
+                    }
+
+                    override fun onCaptureCompleted(
+                        s: CameraCaptureSession,
+                        r: Rq,
+                        result: TotalCaptureResult,
+                    ) {
+                        if (token == captureToken && s === session && still) {
+                            photoResult = result
+                            deliverPhoto()
+                        }
+                    }
+
+                    override fun onCaptureFailed(
+                        s: CameraCaptureSession,
+                        r: Rq,
+                        f: CaptureFailure,
+                    ) {
+                        if (token != captureToken || s !== session || !still) return
+                        if (--wanted > 0) deliverPhoto()
+                        else {
+                            still = false
+                            report("Image capture failed")
+                        }
+                    }
+                },
+                h,
+            )
+            h.postDelayed(
+                {
+                    if (still && captureToken == token) {
+                        if (exposures.isNotEmpty()) deliverPhoto(true)
+                        else {
+                            still = false
+                            report("Image capture timed out")
+                        }
+                    }
+                },
+                6000,
+            )
+        } catch (e: Exception) {
+            still = false
+            report("Photo unavailable")
         }
     }
 
@@ -821,7 +870,8 @@ class CameraEngine(val context: Context, val prefs: Settings, val listener: List
             }
         if (raw != null && dng == null) warn("RAW unavailable. Saving JPEG.")
         val sensitivity = result?.get(CaptureResult.SENSOR_SENSITIVITY) ?: iso
-        ui.post { listener.photo(Shot(pictures, dng, sensitivity)) }
+        val shot = Shot(pictures, dng, sensitivity, sensor?.take())
+        ui.post { listener.photo(shot) }
     }
 
     fun start(r: Route, rotation: Int, audio: Boolean) {

@@ -3,6 +3,7 @@ package com.nicitaacom.supamera.photo
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.util.Log
 import com.nicitaacom.supamera.AiColor
 import com.nicitaacom.supamera.Look
 import com.nicitaacom.supamera.decodePhoto
@@ -24,13 +25,20 @@ internal class PhotoDeveloper(private val ctx: Context) {
      */
     fun develop(shot: Shot, treatment: Treatment, longest: Int = Int.MAX_VALUE): Bitmap {
         var photo = decode(shot.exposures.first())
-        if (treatment.clean) {
-            // Decode one at a time. Six full-size pictures would not fit into memory.
-            val more = shot.exposures.drop(1).asSequence().map(::decode)
-            photo = photo.replacedBy { cleaner.clean(it, more, shot.iso) }
+        val size = PhotoSize(photo.width, photo.height).within(longest)
+        val fromSensor = shot.sensor?.use { develop(photo, it, size) }
+        if (fromSensor != null) {
+            photo.recycle()
+            photo = fromSensor
+        } else {
+            if (treatment.clean) {
+                // Decode one at a time. Six full-size pictures would not fit into memory.
+                val more = shot.exposures.drop(1).asSequence().map(::decode)
+                photo = photo.replacedBy { cleaner.clean(it, more, shot.iso) }
+            }
+            // Clean first. Shrinking then averages what is left of the noise.
+            photo = photo.replacedBy { it.scaledTo(size) }
         }
-        // Clean first. Shrinking then averages what is left of the noise.
-        photo = photo.replacedBy { it.scaledTo(PhotoSize(it.width, it.height).within(longest)) }
         if (treatment.color) photo = photo.replacedBy { color(it) }
         return photo
     }
@@ -44,6 +52,12 @@ internal class PhotoDeveloper(private val ctx: Context) {
             clean.recycle()
         }
     }
+
+    /** Null if the sensor data does not match the photo. The photo itself is then the best there is. */
+    private fun develop(photo: Bitmap, series: SensorSeries, size: PhotoSize) =
+        runCatching { SensorDeveloper(ctx).develop(photo, series, size) }
+            .onFailure { Log.w("Supamera", "Sensor data not used", it) }
+            .getOrNull()
 
     private fun color(photo: Bitmap, cancelled: () -> Boolean = { false }) =
         enhancePhoto(ctx, photo, AiColor.forPhoto(ctx, photo), cancelled)

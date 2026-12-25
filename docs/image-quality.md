@@ -32,6 +32,8 @@ moving subjects. Try a window or a lamp in front of you, then a ring light on a 
 | --- | --- | --- |
 | Camera2: 4K or 1440p video | Films more pixels than the video keeps. Shrinking averages them | `choosePlan` in `Core.kt` |
 | Camera2: burst | Four, six or nine exposures in the dark | `CameraEngine.take` |
+| Camera2: RAW10 sensor data | The same burst before the phone smears it. Tested with both main SHARK 9 cameras | `photo/SensorReader.kt` |
+| OpenGL ES 3 in 16 bits | Merges sensor pixels into a photo, with colors learned from a normal one | `photo/SensorDeveloper.kt` |
 | Camera2: best noise mode, manual ISO, shutter and focus | The cleanest single exposure | `CameraEngine.request` |
 | OpenGL ES 3 in 10 bits | Lines up and merges photo exposures and video frames | `photo/LinedUpBlend.kt` |
 | OpenGL ES 3 at five sizes | Removes blotches and keeps edges | `photo/SpeckFilter.kt` |
@@ -55,9 +57,10 @@ An AI that redraws a picture can also invent faces and letters. Supamera keeps w
 
 ## Next steps, by expected effect
 
-1. Merge RAW10 exposures. Both main SHARK 9 cameras offer this unprocessed sensor data at full size
-   (4080 × 3072 rear, 3264 × 2448 front). It skips the phone's own smearing and sharpening.
+1. Get more from rear sensor data. In one real scene, fine contrast rose only from 2.27 to 2.39 while
+   noise rose from 0.17 to 0.73. The front camera gained far more: 1.80 to 3.04.
 2. Merge exposures of different brightness for windows and lamps.
-3. Try an on-phone AI model for noise and small text. Keep it only if it beats the current merge.
+3. Save photos faster. Developing sensor data takes 5 to 8 seconds in a test build.
+4. Try an on-phone AI model for noise and small text. Keep it only if it beats the current merge.
 
 Every step needs a number before and after. Add it to [the version list](../CHANGELOG.md).

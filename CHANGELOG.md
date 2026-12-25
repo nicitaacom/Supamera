@@ -12,8 +12,21 @@ Newest first. Every line comes from the commit history.
 
 ## 1.0.15 · 2026-12-25
 
-- **Frame rate** explains the screen's limit, when a higher rate helps on a PC monitor, and how many frames the camera films itself.
-- **Could get worse:** nothing known. Only text changed.
+| Improved | How | Measured on a SHARK 9 |
+| --- | --- | --- |
+| Detail in dark photos | Merges up to nine pictures straight from the sensor. Colors come from one normal photo | Fine contrast, older merge → now. Front camera, dark desk: 1.80 → 3.04. Rear camera, another scene: 2.27 → 2.39 |
+| Specks in photos | One or two stray pixels in a calm area take the color around them | Artificial dark photo, six exposures: noise 0.65 → 0.63 |
+| **Frame rate** | Explains the screen's limit, when a higher rate helps on a PC monitor, and how many frames the camera films itself | |
+
+**Could get worse**
+
+| What you may see | Why | Setting to try |
+| --- | --- | --- |
+| A little more fine grain in dark photos | More detail is kept. Dark desk: noise 0.65, the older merge 0.22, the phone's own photo 1.80 | AI camera → **Enhance photos and videos** off |
+| Dark photos take up to 0.6 s longer to capture | The normal photo waits for the sensor pictures. Rear camera: 1.7 → 2.3 s | The same |
+| Wrong colors on something that moved | Colors come from a photo taken just after the sensor pictures | The same |
+
+If a lens does not deliver sensor data, or the result does not match the normal photo, Supamera uses the older merge.
 
 ## 1.0.14 · 2026-12-25
 

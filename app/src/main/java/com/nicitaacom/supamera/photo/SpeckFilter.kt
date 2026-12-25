@@ -4,8 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
-import android.opengl.GLES30.glViewport
+import android.opengl.GLES30.*
 import com.nicitaacom.supamera.Frame
+import com.nicitaacom.supamera.Program
 import com.nicitaacom.supamera.direct
 import com.nicitaacom.supamera.shader
 import kotlin.math.min
@@ -19,6 +20,22 @@ internal class SpeckFilter(ctx: Context, private val limit: Float) {
     private val copy = ctx.shader("copy")
 
     fun draw(photo: Frame, output: Bitmap, checkCancelled: () -> Unit) {
+        prepare(photo, checkCancelled)
+        clean.f("dither", 1f / 255)
+        clean.drawStrips(output, checkCancelled)
+    }
+
+    /** A clean copy for further steps. */
+    fun copy(photo: Frame): Frame {
+        val result = Frame(photo.w, photo.h, deep = true)
+        prepare(photo) {}
+        result.target()
+        clean.draw()
+        return result
+    }
+
+    /** Cleans the smaller sizes. Then only the full size is left to draw. */
+    private fun prepare(photo: Frame, checkCancelled: () -> Unit) {
         val sizes = halves(photo)
         var smooth: Frame? = null
         for (i in sizes.lastIndex downTo 1) {
@@ -30,11 +47,7 @@ internal class SpeckFilter(ctx: Context, private val limit: Float) {
             clean.draw()
             smooth = result
         }
-        Frame(photo.w, min(photo.h, 256)).use { strip ->
-            prepare(photo, sizes.getOrNull(1), smooth)
-            clean.f("dither", 1f / 255)
-            drawStrips(strip, output, checkCancelled)
-        }
+        prepare(photo, sizes.getOrNull(1), smooth)
     }
 
     private fun halves(photo: Frame): List<Frame> {
@@ -67,30 +80,35 @@ internal class SpeckFilter(ctx: Context, private val limit: Float) {
 
     private fun reach(noise: Float) = noise.coerceIn(.0008f, limit)
 
-    // Short strips let the viewfinder draw in between.
-    private fun drawStrips(strip: Frame, output: Bitmap, checkCancelled: () -> Unit) {
-        val w = strip.w
-        val h = output.height
-        val part = Bitmap.createBitmap(w, strip.h, Bitmap.Config.ARGB_8888)
-        val pixels = direct(w * strip.h * 4)
-        val canvas = Canvas(output)
-        try {
-            for (y in 0 until h step strip.h) {
+    private companion object {
+        const val SIZES = 5
+    }
+}
+
+/** Draws a prepared shader into [output]. Short strips let the viewfinder draw in between. */
+internal fun Program.drawStrips(output: Bitmap, checkCancelled: () -> Unit = {}) {
+    val w = output.width
+    val h = output.height
+    val rows = min(h, 256)
+    val part = Bitmap.createBitmap(w, rows, Bitmap.Config.ARGB_8888)
+    val pixels = direct(w * rows * 4)
+    val canvas = Canvas(output)
+    try {
+        // A new texture takes the place of the last one bound. Use a free slot for this one.
+        glActiveTexture(GL_TEXTURE7)
+        Frame(w, rows).use { strip ->
+            for (y in 0 until h step rows) {
                 checkCancelled()
                 strip.target()
                 glViewport(0, -y, w, h)
-                clean.draw()
+                draw()
                 strip.read(pixels)
                 part.copyPixelsFromBuffer(pixels)
-                val lines = min(strip.h, h - y)
+                val lines = min(rows, h - y)
                 canvas.drawBitmap(part, Rect(0, 0, w, lines), Rect(0, y, w, y + lines), null)
             }
-        } finally {
-            part.recycle()
         }
-    }
-
-    private companion object {
-        const val SIZES = 5
+    } finally {
+        part.recycle()
     }
 }

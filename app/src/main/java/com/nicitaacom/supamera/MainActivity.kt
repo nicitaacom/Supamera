@@ -981,7 +981,7 @@ open class MainActivity : Activity(), CameraEngine.Listener, SensorEventListener
     }
 
     override fun photo(shot: Shot) {
-        if (active && pending && shot.exposures.size > 1) message("You can move. Cleaning up…")
+        if (active && pending && shot.merges) message("You can move. Cleaning up…")
         val raw = shot.raw
         val base = savedGrade ?: grade()
         val answer = scene

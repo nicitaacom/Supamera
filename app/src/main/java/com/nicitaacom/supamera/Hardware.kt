@@ -5,6 +5,8 @@ import android.hardware.camera2.CameraCharacteristics as C
 import android.media.*
 import android.os.Build
 import android.util.Size
+import com.nicitaacom.supamera.photo.PhotoSize
+import com.nicitaacom.supamera.photo.SensorLayout
 import kotlin.math.*
 
 enum class Codec(val title: String, val mime: String, val encoder: Int) {
@@ -127,6 +129,23 @@ class Lens(val id: String, val c: C) {
     val dng =
         if (raw) map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.width * it.height }
         else null
+
+    /**
+     * Sensor data for merging. Phones may list RAW10 without promising full RAW support, so the
+     * color of these pictures has to come from a normal photo.
+     */
+    val sensor =
+        map.getOutputSizes(ImageFormat.RAW10)
+            ?.maxByOrNull { it.width * it.height }
+            ?.takeIf {
+                c[C.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT] ==
+                    C.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_RGGB
+            }
+            ?.let {
+                val black = c[C.SENSOR_BLACK_LEVEL_PATTERN]?.getOffsetForIndex(0, 0) ?: return@let null
+                val white = c[C.SENSOR_INFO_WHITE_LEVEL] ?: return@let null
+                SensorLayout(PhotoSize(it.width, it.height), black, white)
+            }
     val sources = buildList {
         val supported = map.getOutputSizes(MediaRecorder::class.java).toList()
         HEIGHTS.forEach { h ->
