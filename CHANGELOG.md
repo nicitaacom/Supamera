@@ -10,6 +10,11 @@ Newest first. Every line comes from the commit history.
 3. Turn off the setting named there and capture the same scene again.
 4. Still bad? Compare with the older version. `git log v1.0.12..v1.0.13` lists every change between two tags.
 
+## 1.0.18 · 2026-12-25
+
+- **Short shakes in videos:** a frame smeared by a shake, such as the tap on stop, takes its detail from the sharp frame before it. Text no longer dissolves like water.
+- **Could get worse:** rendering takes longer if only **Steady** is on, because it now cleans the video too. Fine text may shift by a pixel during a shake.
+
 ## 1.0.17 · 2026-12-25
 
 - **One Supamera:** back to the package `com.nicitaacom.supamera`. The separate `next` build is gone.
