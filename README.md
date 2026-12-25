@@ -193,6 +193,8 @@ Use JDK 21, the Android SDK with platform 36, Build Tools 36.1.0, and OpenSSL. S
 
 The debug app uses `com.nicitaacom.supamera.debug` so it can coexist with the installed release. The release script runs tests and lint, builds an optimized APK, signs it and verifies its signature and alignment. The result is `release/Supamera.apk` with its checksum in `release/Supamera.sha256`.
 
+**The original signing key is lost.** Copies signed with it no longer get updates. Newer versions are built with `./gradlew assembleNext`. They install as the separate package `com.nicitaacom.supamera.next`, also named Supamera, and are signed with the computer's Android debug key. Back up that `debug.keystore` file and never publish it. The rest of this section and the publishing steps apply only once a new release key exists.
+
 **Keep the private `.signing/` directory safe and back it up securely before removing the project.** The script generates a local signing identity on its first run. Android updates to this installation require that same identity. The signing files are ignored by Git. Never publish them.
 
 The instrumentation tests in `app/src/androidTest` include camera and microphone tests. Run them only on an authorized phone. `SwitchLensTest` uses both cameras. The camera tests keep their clips private and delete them after inspection. The layout test uses a synthetic subject and the render tests generate their own patterns.

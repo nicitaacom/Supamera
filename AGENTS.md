@@ -23,14 +23,23 @@ Other paths start at the repository root.
 
 ## One Supamera on the SHARK 9
 
-The signing key of `com.nicitaacom.supamera` is lost, so that package can no
-longer be updated. On the SHARK 9 the daily package is
-`com.nicitaacom.supamera.next`, also named Supamera. Build it with
-`./gradlew assembleNext`. In the steps below, use this package and its APK
-from the `next` build. Skip `build-release.sh`, which would create a new key.
+The user wants one Supamera on the phone: the latest version, with one icon
+and the name Supamera.
 
-The user wants a single, latest version. Keep the old package and Supamera Lab
-disabled, and remove your own test copies when you finish.
+| Package | Role | What to do |
+| --- | --- | --- |
+| `com.nicitaacom.supamera.next` | Daily Supamera | Update this one |
+| `com.nicitaacom.supamera` | First Supamera. Its signing key is lost, without a backup | Leave it disabled |
+| `com.nicitaacom.supamera.debug` | Supamera Lab | Leave it disabled |
+| `com.nicitaacom.supamera.lab` | Your own test copy | Uninstall it when the tests end |
+
+- Never leave a second icon on the phone or change the name Supamera unless
+  the user asks. If an update seems to need either, explain why in simple
+  words and wait for the answer.
+- The daily key is Android's `debug.keystore` in `~/.config/.android/`. Never
+  delete, replace or share it. Without it, updates stop working again.
+- Do not run `build-release.sh` or `publish-release.sh`. The old key is gone,
+  so the first one creates a new key that fits none of the installed copies.
 
 ## Finish app changes on the phone
 
@@ -45,20 +54,23 @@ daily app unchanged. Follow any explicit request to skip installation.
    devices or switch to another target. For an authorized Blackview SHARK 9,
    use `adb -s model:SHARK_9` and confirm `shell getprop ro.product.model`
    returns `SHARK 9` before proceeding.
-2. Run the relevant tests and build `release/Supamera.apk` from the final
-   source with `./build-release.sh`. Use the existing signing identity.
+2. Run the relevant tests, then `./gradlew testDebugUnitTest lintNext assembleNext`
+   from the final source. Gradle puts the signed APK in the `next` folder of
+   its APK outputs. Use the existing signing identity.
    Never expose signing credentials or generate a replacement key for an
-   update. Check the APK signature, version, and `release/Supamera.sha256`.
-3. Target the daily package `com.nicitaacom.supamera`. The separate
-   `com.nicitaacom.supamera.debug` package is Supamera Lab. Check that the
-   release can update the installed package with the same signer. Use
-   `adb -s <authorized-target> install -r release/Supamera.apk` to preserve
+   update. Check the APK signature and version.
+3. Target the daily package `com.nicitaacom.supamera.next`. Check that the
+   new build can update the installed package with the same signer. Use
+   `adb -s <authorized-target> install -r <APK from the next folder>` to preserve
    app data. Never uninstall, clear data, or force a downgrade to fix an
    installation error.
-4. Verify the installed version with `shell dumpsys package com.nicitaacom.supamera`.
-   Get the installed base APK path with `shell pm path com.nicitaacom.supamera`
-   and compare its SHA-256 with the signed release. Keep all ADB commands
+4. Verify the installed version with `shell dumpsys package com.nicitaacom.supamera.next`.
+   Get the installed base APK path with `shell pm path com.nicitaacom.supamera.next`
+   and compare its SHA-256 with the built APK. Keep all ADB commands
    scoped to the authorized target. Use synthetic media for interaction tests.
+   Then list the launcher icons with `shell cmd package query-activities --brief
+   -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`. Exactly
+   one Supamera may be left.
 5. End the response with the APK reinstall result, including the version
    and phone. Only report a verified reinstall after the installed hash
    matches. If blocked, state what prevented installation or verification
