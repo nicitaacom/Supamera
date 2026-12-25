@@ -100,6 +100,18 @@ class CoreTest {
     }
 
     @Test
+    fun explainsFrameRates() {
+        fun plan(filmed: Int, saved: Int) =
+            Plan(Format(1080, filmed), Format(1080, saved), Format(1080, saved))
+        val calculated = frameRateNote(90, plan(30, 240))
+        assertTrue("up to 90 fps" in calculated)
+        assertTrue("240 Hz PC monitor" in calculated)
+        assertTrue("films 30 fps" in calculated)
+        assertFalse("calculates" in frameRateNote(90, plan(30, 30)))
+        assertFalse("PC monitor" in frameRateNote(240, plan(30, 240)))
+    }
+
+    @Test
     fun filmsWithTheFinestSize() {
         val lens = listOf(Format(720, 30), Format(1080, 30), Format(2160, 30), Format(2160, 24))
         val saved = listOf(Format(1080, 30), Format(1080, 60))

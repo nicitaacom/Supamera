@@ -95,7 +95,7 @@ Night uses a gentler brightness curve where light fades into shadow. It reduces 
 
 ## Frame rate and preview
 
-**Video format → Frame rate → Auto** reads the screen’s supported modes. A 90 Hz display starts with a 90 fps target and a 240 Hz display starts with a 240 fps target. A manual selection takes precedence until you choose Auto again. Check **Capture target** and **Saved video** for the sensor rate and the output the phone can produce together with the selected resolution and codec.
+**Video format → Frame rate → Auto** reads the screen’s supported modes. A 90 Hz display starts with a 90 fps target and a 240 Hz display starts with a 240 fps target. A manual selection takes precedence until you choose Auto again. A note under the setting names the screen's limit, when a faster PC monitor helps, and how many frames the camera films itself. Check **Capture target** and **Saved video** for the sensor rate and the output the phone can produce together with the selected resolution and codec.
 
 The camera uses a fast repeating request in both modes. A full-size photo can still use a longer exposure. The viewfinder starts estimating camera movement when each exposure arrives. It measures the original brightness before grain or VHS effects. The GPU shifts the whole image together between exposures to keep straight edges from bending. Independently moving subjects can still show ghosting. The app requests the faster screen mode only while visible. Android can reduce the rate for power or temperature.
 

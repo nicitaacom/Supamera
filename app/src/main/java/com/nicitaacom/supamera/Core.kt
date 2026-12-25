@@ -135,6 +135,20 @@ data class Plan(val input: Format, val output: Format, val requested: Format) {
                 .joinToString(" ")
 }
 
+/** When a rate above the screen's own pays off, and what the camera itself delivers. */
+fun frameRateNote(screenHz: Int, plan: Plan): String {
+    val fastest = RATES.max()
+    val screen =
+        if (screenHz < fastest)
+            "This phone's screen shows up to $screenHz fps, so a higher rate looks the same here. It can look smoother on a faster screen, such as a $fastest Hz PC monitor."
+        else "This phone's screen shows every rate in the list."
+    val camera =
+        if (plan.input.fps < plan.output.fps)
+            " The camera films ${plan.input.fps} fps. Supamera calculates the frames in between."
+        else ""
+    return screen + camera
+}
+
 // Constrained sessions can have discrete rates only, e.g. 120 but no 60.
 fun choosePlan(
     sources: List<Format>,

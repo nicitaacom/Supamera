@@ -47,11 +47,6 @@ private fun MainActivity.captureNote(): String {
     val p = r.plan
     val info =
         buildList {
-                add("Auto uses the screen’s ${prefs.displayFps} Hz maximum.")
-                if (p.output.fps > prefs.displayFps)
-                    add(
-                        "This screen cannot show every frame at normal speed. Use slower playback to see the extra frames."
-                    )
                 if (!r.codec.supports(p.output))
                     add("Offline export may exceed the phone’s real-time playback speed.")
             }
@@ -102,8 +97,11 @@ fun MainActivity.formatMenu(clip: Boolean = video) {
         "A ring light or a bright window in front of you improves a video more than any setting below. A stand keeps the phone still, so small text stays sharp.",
     )
     lateinit var info: TextView
+    lateinit var rateInfo: TextView
+    fun rateNote() = frameRateNote(p.displayFps, route().plan)
     fun refresh() {
         info.text = captureNote()
+        rateInfo.text = rateNote()
     }
     d.pick("Resolution", "${p.height}p", HEIGHTS.map { "${it}p" }) {
         p.height = it.dropLast(1).toInt()
@@ -115,6 +113,7 @@ fun MainActivity.formatMenu(clip: Boolean = video) {
         if (it == auto) p.useDisplayFps() else p.fps = it.substringBefore(' ').toInt()
         refresh()
     }
+    rateInfo = d.note(rateNote())
     d.pick(
         "Prioritize",
         if (p.speed) "Frame rate" else "Resolution",
