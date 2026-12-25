@@ -11,8 +11,8 @@ from zipfile import ZipFile
 
 
 PACKAGE = "com.nicitaacom.supamera"
-# Public certificate fingerprint of the original daily app. Never use a new key for updates.
-SIGNER = "712731968399567cdec2aad059df55f8cefe16db97b97e75502694d377c58091"
+# Public certificate fingerprint since 1.0.17. The key before it is lost. Never use a new one.
+SIGNER = "0211a471a37ceb62a2f3388f336dd3f90cdabfbd6165618e22449a49f6611441"
 TOOLS = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.1.0"
 BUILD = Path("app/build/outputs/apk/release")
 APK = Path("release/Supamera.apk")

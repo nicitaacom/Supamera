@@ -5,10 +5,6 @@ cd "$(dirname "$0")"
 repo=nicitaacom/Supamera
 revision=$(git rev-parse HEAD)
 
-if [[ ! -s .signing/supamera.p12 || ! -s .signing/password ]]; then
-    echo "The original signing identity is required to publish an update." >&2
-    exit 1
-fi
 changes=$(git status --porcelain -- . ':(exclude,glob)**/.env.local' ':(exclude,glob)**/.env.local.*')
 if [[ -n "$changes" || $(gh api "repos/$repo/git/ref/heads/production" --jq .object.sha) != "$revision" ]]; then
     echo "Commit and push the release to production before publishing." >&2

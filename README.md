@@ -183,7 +183,7 @@ Export starts at the first picture and shifts both tracks together. On the SHARK
 
 Supamera uses Kotlin, Camera2, OpenGL ES 3, Android's video codecs, and MediaStore.
 
-Use JDK 21, the Android SDK with platform 36, Build Tools 36.1.0, and OpenSSL. Set `ANDROID_HOME` to that SDK. The Gradle wrapper is included.
+Use JDK 21, the Android SDK with platform 36, and Build Tools 36.1.0. Set `ANDROID_HOME` to that SDK. The Gradle wrapper is included.
 
 ```sh
 ./gradlew testDebugUnitTest \
@@ -193,15 +193,13 @@ Use JDK 21, the Android SDK with platform 36, Build Tools 36.1.0, and OpenSSL. S
 
 The debug app uses `com.nicitaacom.supamera.debug` so it can coexist with the installed release. The release script runs tests and lint, builds an optimized APK, signs it and verifies its signature and alignment. The result is `release/Supamera.apk` with its checksum in `release/Supamera.sha256`.
 
-**The original signing key is lost.** Copies signed with it no longer get updates. Newer versions are built with `./gradlew assembleNext`. They install as the separate package `com.nicitaacom.supamera.next`, also named Supamera, and are signed with the computer's Android debug key. Back up that `debug.keystore` file and never publish it. The rest of this section and the publishing steps apply only once a new release key exists.
-
-**Keep the private `.signing/` directory safe and back it up securely before removing the project.** The script generates a local signing identity on its first run. Android updates to this installation require that same identity. The signing files are ignored by Git. Never publish them.
+**Back up the signing key and never publish it.** The script uses Android's `~/.config/.android/debug.keystore`, or the file named in `SUPAMERA_KEY`, and stops if it is missing. Android updates require that same key. The key used up to 1.0.12 is lost, so uninstall such a copy before you install 1.0.17 or newer. Your saved photos and videos stay on the phone.
 
 The instrumentation tests in `app/src/androidTest` include camera and microphone tests. Run them only on an authorized phone. `SwitchLensTest` uses both cameras. The camera tests keep their clips private and delete them after inspection. The layout test uses a synthetic subject and the render tests generate their own patterns.
 
 ### Publish a GitHub release
 
-Maintainers need Python 3, the [GitHub CLI](https://cli.github.com/) signed in with write access, and the original local signing identity. Keep the signing key and password off GitHub.
+Maintainers need Python 3, the [GitHub CLI](https://cli.github.com/) signed in with write access, and the signing key. Keep the key off GitHub.
 
 1. Increase both `versionCode` and `versionName` in [app/build.gradle](app/build.gradle). Use a stable version such as `1.0.13`.
 2. Commit and push the release to `production`. Run `./publish-release.sh` from that clean checkout.

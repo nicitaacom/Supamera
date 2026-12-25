@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
-# Build a signed personal APK. Keep the local upload key to install future updates.
+# Build the signed Supamera. Android only installs an update that has the same key.
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${ANDROID_HOME:?Set ANDROID_HOME to an Android SDK with platform 36}"
 tools="$ANDROID_HOME/build-tools/36.1.0"
-"${GRADLE:-./gradlew}" --no-daemon testDebugUnitTest lintDebug lintRelease assembleRelease
-umask 077
-mkdir -p .signing release
-key=.signing/supamera.p12
-pass=.signing/password
-if [[ ! -e "$key" && ! -e "$pass" ]]; then
-    openssl rand -hex 32 > "$pass"
-    keytool -genkeypair -alias supamera -keyalg RSA -keysize 3072 -validity 12000 \
-        -keystore "$key" -storetype PKCS12 -storepass:file "$pass" \
-        -dname "CN=Supamera, O=Supamera"
+key="${SUPAMERA_KEY:-$HOME/.config/.android/debug.keystore}"
+if [[ ! -s "$key" ]]; then
+    echo "The key of Supamera is missing: $key. Restore it from a backup. A new key would block updates." >&2
+    exit 1
 fi
+"${GRADLE:-./gradlew}" --no-daemon testDebugUnitTest lintDebug lintRelease assembleRelease
+mkdir -p release
 apk=release/Supamera.apk
-"$tools/apksigner" sign --ks "$key" --ks-key-alias supamera --ks-pass "file:$pass" \
+# This password is the public default of Android. Whoever has the key file can sign updates.
+"$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android \
     --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
 "$tools/apksigner" verify --verbose "$apk"
 "$tools/zipalign" -c -P 16 4 "$apk"
