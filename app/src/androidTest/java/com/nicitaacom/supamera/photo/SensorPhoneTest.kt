@@ -123,7 +123,8 @@ class SensorPhoneTest : InstrumentationTestCase(), CameraEngine.Listener {
     fun testArtificialScene() {
         val truth = scene()
         val layout = SensorLayout(PhotoSize(W, H), 64, 1023)
-        for (size in listOf(PhotoSize(W / 2, H / 2), PhotoSize(W, H))) {
+        // The back camera shrinks its sensor picture to about half, the front one to about 3/4.
+        for (size in listOf(PhotoSize(964, 723), PhotoSize(1504, 1128), PhotoSize(W, H))) {
             val series = SensorSeries(layout, RectF(0f, 0f, 1f, 1f), 0)
             for (i in 0..5) {
                 val view = scene(3.3f * i, -2.4f * i)
@@ -143,8 +144,12 @@ class SensorPhoneTest : InstrumentationTestCase(), CameraEngine.Listener {
                 "$size in $time ms, text error %.1f contrast %.2f, wall error %.1f"
                     .format(text.first, text.second, wall.first)
             )
-            assertTrue(text.second > .8)
+            val (noise, _) = measure("$size", photo)
+            val (none, _) = measure("Without noise", wanted)
+            assertTrue("Text is blurred or too sharp", text.second in .85..1.1)
             assertTrue(wall.first < 8)
+            // Less than one step of 255. Part of it is dither on purpose, against color bands.
+            assertTrue("Grain is left", (noise - none) * 255 < .7)
             photo.recycle()
         }
     }
@@ -236,7 +241,7 @@ class SensorPhoneTest : InstrumentationTestCase(), CameraEngine.Listener {
         val (noiseLeft, colorLeft) = measure("$name result", photo)
         assertTrue("Noise grew", noiseLeft <= noise)
         assertTrue("Colors faded", colorLeft > color * .75 - 2)
-        report("$name size${photo.bytes().size / 1024} KB")
+        report("$name size ${photo.bytes().size / 1024} KB")
     }
 
     /** Reports detail, light, noise in calm areas and the strongest colors. Returns the last two. */

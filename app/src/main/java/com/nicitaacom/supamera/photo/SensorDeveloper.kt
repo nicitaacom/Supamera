@@ -38,6 +38,7 @@ internal class SensorDeveloper(private val ctx: Context) {
                 val away = difference(colors(paint, "photo", clean), wanted)
                 check(away < LIMIT) { "Sensor photo is off by $away" }
                 paint.xy("pixel", 1f / size.w, 1f / size.h)
+                paint.f("sharpen", sharpening(size.w / series.upright.w.toFloat()))
                 paint.f("dither", 1f / 255)
                 paint.drawStrips(output)
                 check(glGetError() == GL_NO_ERROR) { "Could not develop sensor data" }
@@ -48,6 +49,9 @@ internal class SensorDeveloper(private val ctx: Context) {
             throw e
         }
     }
+
+    /** Shrinking a picture to half sharpens it by itself. More would only add halos and grain. */
+    private fun sharpening(scale: Float) = .7f * ((scale - .5f) * 4).coerceIn(0f, 1f)
 
     /** A shader that colors a picture with the [weights] from [ColorMatch]. */
     private fun painter(weights: FloatArray): Program {
@@ -133,8 +137,7 @@ internal class SensorDeveloper(private val ctx: Context) {
         /** Fine enough to show thin dark lines, small enough to hide noise. */
         const val SMALL = 320
         /** The most noise to expect after merging, from 0 to 1. */
-        const val NOISE = .03f
-        /** Average color error, from 0 to 1. A photo that is further off is not used. */
+        const val NOISE = .03f        /** Average color error, from 0 to 1. A photo that is further off is not used. */
         const val LIMIT = .03f
     }
 }

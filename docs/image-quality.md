@@ -57,8 +57,9 @@ An AI that redraws a picture can also invent faces and letters. Supamera keeps w
 
 ## Next steps, by expected effect
 
-1. Get more from rear sensor data. In one real scene, fine contrast rose only from 2.27 to 2.39 while
-   noise rose from 0.17 to 0.73. The front camera gained far more: 1.80 to 3.04.
+1. Compare back camera photos of a real, dim scene again. Version 1.0.16 removed false sharpness, which
+   so far was only checked with an artificial scene. **Smaller photos** also hides most of the gain,
+   because it halves the back camera's picture.
 2. Merge exposures of different brightness for windows and lamps.
 3. Save photos faster. Developing sensor data takes 5 to 8 seconds in a test build.
 4. Try an on-phone AI model for noise and small text. Keep it only if it beats the current merge.

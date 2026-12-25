@@ -7,7 +7,7 @@ out vec4 color;
 uniform sampler2D photo;
 uniform sampler3D red, green, blue; // Weights for each area and brightness, see ColorMatch.
 uniform vec2 pixel;
-uniform float dither;
+uniform float sharpen, dither;
 
 const vec3 gray = vec3(.299, .587, .114);
 
@@ -17,7 +17,7 @@ vec3 crisp(vec3 v) {
     vec3 around = texture(photo, uv + vec2(pixel.x, 0.)).rgb + texture(photo, uv - vec2(pixel.x, 0.)).rgb;
     around += texture(photo, uv + vec2(0., pixel.y)).rgb + texture(photo, uv - vec2(0., pixel.y)).rgb;
     float edge = dot(v - around * .25, gray);
-    return max(v + .7 * edge * smoothstep(.004, .012, abs(edge)), 0.);
+    return max(v + sharpen * edge * smoothstep(.004, .012, abs(edge)), 0.);
 }
 
 void main() {
