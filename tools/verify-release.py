@@ -60,11 +60,12 @@ def verify(previous=None):
         )
 
     # Signing adds a signing block and may add only these three JAR signature entries.
-    signatures = {"META-INF/MANIFEST.MF", "META-INF/SUPAMERA.SF", "META-INF/SUPAMERA.RSA"}
+    # apksigner names the last two after the key alias, `androiddebugkey` in build-release.sh.
+    added_by_signing = {"META-INF/MANIFEST.MF", "META-INF/ANDROIDD.SF", "META-INF/ANDROIDD.RSA"}
     with ZipFile(BUILD / output["outputFile"]) as built, ZipFile(APK) as signed:
         entries = set(signed.namelist())
         require(len(entries) == len(signed.namelist()), "Duplicate APK entries")
-        require(entries - signatures == set(built.namelist()), "Different APK file list")
+        require(entries - added_by_signing == set(built.namelist()), "Different APK file list")
         for name in built.namelist():
             require(built.read(name) == signed.read(name), f"Different APK contents in {name}")
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
