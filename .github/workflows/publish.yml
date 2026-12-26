@@ -1,6 +1,9 @@
 name: Publish signed APK
 
+# Every push to production with a new versionName in app/build.gradle becomes a release.
 on:
+  push:
+    branches: [production]
   workflow_dispatch:
 
 permissions:
@@ -18,50 +21,76 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test and rebuild the unsigned APK
+      - name: Look for a new version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          name=$(sed -nE "s/^ *versionName ['\"]([0-9]+\.[0-9]+\.[0-9]+)['\"].*/\1/p" app/build.gradle)
+          [[ -n "$name" ]]
+          tag="v$name"
+          released=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "any(.[]; .tag_name == \"$tag\" and (.draft | not))")
+          if [[ "$released" == "true" ]]; then
+            echo "$tag is already released. Increase versionCode and versionName to publish."
+            exit 0
+          fi
+          # A tag without a release is fine only while it holds the same code as this commit.
+          if git fetch -q --depth 1 origin "refs/tags/$tag:refs/tags/$tag" 2> /dev/null; then
+            git diff --quiet "$tag" HEAD -- app/ gradle/ build.gradle settings.gradle gradle.properties || {
+              echo "The tag $tag holds other code. Increase versionCode and versionName."
+              exit 1
+            }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Test, build and sign
+        if: steps.version.outputs.tag
+        env:
+          SUPAMERA_KEY_BASE64: ${{ secrets.SUPAMERA_KEY_BASE64 }}
+        shell: bash
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           if [[ ! -x "$ANDROID_HOME/build-tools/36.1.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
             sdkmanager "platforms;android-36" "build-tools;36.1.0"
           fi
-          ./gradlew --no-daemon testDebugUnitTest lintDebug lintRelease assembleRelease
+          export SUPAMERA_KEY="$RUNNER_TEMP/supamera.keystore"
+          base64 -d <<< "$SUPAMERA_KEY_BASE64" > "$SUPAMERA_KEY"
+          ./build-release.sh
+          rm "$SUPAMERA_KEY"
 
-      - name: Verify the draft and publish the exact signed build
+      - name: Check and publish
+        if: steps.version.outputs.tag
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         shell: bash
         run: |
           api="repos/$GITHUB_REPOSITORY"
-          tag=$(jq -er '"v" + .elements[0].versionName' app/build/outputs/apk/release/output-metadata.json)
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           releases=$(gh api "$api/releases?per_page=100")
-          draft=$(jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" '
-            map(select(.tag_name == $tag and .draft and (.prerelease | not)
-              and .target_commitish == $sha
-              and ([.assets[].name] | sort) == ["Supamera.apk", "Supamera.sha256"]))
-            | if length == 1 then .[0] else error("Expected one matching draft for this commit") end
-          ' <<< "$releases")
-          mkdir release
-          for file in Supamera.apk Supamera.sha256; do
-            asset=$(jq -e --arg name "$file" '.assets[] | select(.name == $name)' <<< "$draft")
-            id=$(jq -er '.id' <<< "$asset")
-            gh api "$api/releases/assets/$id" -H "Accept: application/octet-stream" > "release/$file"
-            hash=$(sha256sum "release/$file" | cut -d' ' -f1)
-            jq -e --arg hash "sha256:$hash" '.digest == $hash' <<< "$asset" > /dev/null
-          done
+          if jq -e --arg tag "$TAG" 'any(.[]; .tag_name == $tag and .draft)' <<< "$releases" > /dev/null; then
+            echo "A draft for $TAG is left over. Delete it on the Releases page, then start this again."
+            exit 1
+          fi
           previous=()
           if jq -e 'any(.[]; (.draft or .prerelease) | not)' <<< "$releases" > /dev/null; then
             gh release download --pattern Supamera.apk --dir "$RUNNER_TEMP"
             previous=("$RUNNER_TEMP/Supamera.apk")
           fi
           verified=$(python3 tools/verify-release.py "${previous[@]}")
-          [[ "$verified" == "$tag" ]]
+          [[ "$verified" == "$TAG" ]]
 
-          # A release for an existing tag could point to a different commit.
-          refs=$(gh api "$api/git/matching-refs/tags/$tag")
-          jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' <<< "$refs" > /dev/null
-          [[ "$(gh api "$api/git/ref/heads/production" --jq .object.sha)" == "$GITHUB_SHA" ]]
-          release_id=$(jq -er '.id' <<< "$draft")
+          # A draft first: both files are uploaded before anybody can see the release.
+          gh release create "$TAG" release/Supamera.apk release/Supamera.sha256 \
+            --draft --title "Supamera $TAG" --notes-file - <<NOTES
+          [Download Supamera.apk](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Supamera.apk) for **Android 11 or later**.
+
+          Open the APK on your phone and tap **Install** or **Update**. See the [illustrated installation guide](https://github.com/$GITHUB_REPOSITORY#install-on-android) for help with permissions and automatic updates.
+
+          To check the download, save both files together and run \`sha256sum --check Supamera.sha256\`.
+          NOTES
+          release_id=$(gh api "$api/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
           gh api --method PATCH "$api/releases/$release_id" -F draft=false -f make_latest=true \
             -f target_commitish="$GITHUB_SHA" --jq .html_url

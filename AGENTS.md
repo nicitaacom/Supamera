@@ -17,7 +17,7 @@ Other paths start at the repository root.
 | Gallery, edits, saved files | `Gallery.kt`, `MediaViewer.kt`, `PhotoEnhancer.kt`, `Library.kt` |
 | Wi-Fi updates | `AppUpdates.kt`, `UpdatePolicy.kt`, `app/src/release/AndroidManifest.xml` |
 | Version, Android requirements | `app/build.gradle`, `app/src/main/AndroidManifest.xml` |
-| Build, verify, publish | `build-release.sh`, `tools/verify-release.py`, `publish-release.sh`, `.github/workflows/publish.yml` |
+| Build, verify, publish | `build-release.sh`, `tools/verify-release.py`, `.github/workflows/publish.yml` |
 | Unit tests, phone tests, synthetic screens | `app/src/test/`, `app/src/androidTest/`, `app/src/debug/` |
 | User guide, screenshots, diagrams | `README.md`, `docs/`, `art/` |
 
@@ -41,7 +41,9 @@ and the name Supamera.
   anyway, ask the user first.
 - The signing key is Android's `debug.keystore` in `~/.config/.android/`. Never
   delete, replace or share it. The key used before 1.0.17 is lost, which is why
-  Supamera had to be installed from scratch on 2026-12-25.
+  Supamera had to be installed from scratch on 2026-12-25. Its 1 copy outside
+  that folder is the GitHub secret `SUPAMERA_KEY_BASE64`, which the publish
+  workflow signs with.
 
 ## Finish app changes on the phone
 
@@ -79,9 +81,9 @@ daily app unchanged. Follow any explicit request to skip installation.
 
 ## Publish every pushed version
 
-A version bump in `app/build.gradle` is done only when that version shows under
-Releases on GitHub. A `git push` alone publishes nothing: once the bump is pushed,
-run `./publish-release.sh` and check the Actions run.
+A push to `production` with a new `versionName` in `app/build.gradle` publishes
+it through `.github/workflows/publish.yml`. A version bump is done only when that
+version shows under Releases on GitHub, so check the Actions run after the push.
 
 ## Auto-commit
 

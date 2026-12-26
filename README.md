@@ -213,10 +213,10 @@ The instrumentation tests in `app/src/androidTest` include camera and microphone
 
 ### Publish a GitHub release
 
-Maintainers need Python 3, the [GitHub CLI](https://cli.github.com/) signed in with write access, and the signing key. Keep the key off GitHub.
+A push publishes by itself.
 
-1. Increase both `versionCode` and `versionName` in [app/build.gradle](app/build.gradle). Use a stable version such as `1.0.13`.
-2. Commit and push the release to `production`. Run `./publish-release.sh` from that clean checkout.
-3. Follow [Publish signed APK](https://github.com/nicitaacom/Supamera/actions/workflows/publish.yml). The command builds and signs locally, uploads only `Supamera.apk` and `Supamera.sha256` to a draft, and starts the workflow. Actions tests the same commit, rebuilds the unsigned app, compares the APK contents, and verifies the signer and checksums before publishing the version tag.
+1. Increase both `versionCode` and `versionName` in [app/build.gradle](app/build.gradle). Use a stable version such as `1.0.19`.
+2. Commit and push to `production`.
+3. Follow [Publish signed APK](https://github.com/nicitaacom/Supamera/actions/workflows/publish.yml). GitHub Actions tests the commit, builds and signs it with the key in the repository secret `SUPAMERA_KEY_BASE64`, checks the signer, the checksum and that both version numbers went up, then publishes `Supamera.apk` and `Supamera.sha256`.
 
-If verification fails, the draft stays unpublished. Inspect the failed step before retrying. To check a public download, save both assets in one folder and run `sha256sum --check Supamera.sha256` there.
+If a check fails, nothing is published. Fix it and push again, or start the workflow by hand on its Actions page. A push without a new version publishes nothing. To check a public download, save both assets in one folder and run `sha256sum --check Supamera.sha256` there.
