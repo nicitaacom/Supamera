@@ -24,6 +24,20 @@ Requires **Android 11 (API 30) or newer**, a camera, and **OpenGL ES 3.0**. A mi
 
 </details>
 
+## Features
+
+- **🎟️ Custom timestamp:** your date pattern, color, size and 1 of five fonts, shown on your photos and videos.
+- **🏷️ Custom filename:** build it from `YYYY`, `MM`, `DD`, `HH`, `mm`, `ss`, `{preset}`, `{fps}` and `{resolution}`.
+- **🚀 Ultra from your hardware, not just max:** it films at the lens's largest video size and shrinks it for sharper text, merges four to nine shots in the dark, and adds frames between the camera's own.
+- **🎨 Filters:** 17 film looks with manual controls, plus your own `.cube` files.
+- **🎬 4K and 120 fps:** both go as far as your phone's video encoder can. A SHARK 9 does 4K at 30 fps and 1080p at up to 240 fps. Frames beyond what the camera films are made in between.
+- **✨ AI enhance:** corrects light, color and grain on the phone, with no network.
+- **🎥 Video stabilization:** choose Walking or Light, applied after you tap STOP.
+- **⚡ Performance optimized:** the GPU does the image work, and rendering in the background slows down to keep the viewfinder smooth.
+- **💎 Nice UI:** a minimalist viewfinder, seven accent colors and seasonal styling.
+- **🪶 Lightweight:** one APK of about 23 MB, AI models included.
+- **🆓 Free:** no ads, subscription or watermark.
+
 ## Install on Android
 
 <picture>
