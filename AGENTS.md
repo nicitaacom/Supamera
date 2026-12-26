@@ -77,6 +77,12 @@ daily app unchanged. Follow any explicit request to skip installation.
    matches. If blocked, state what prevented installation or verification
    and what remains. Distinguish simulated checks from tests on the phone.
 
+## Publish every pushed version
+
+A version bump in `app/build.gradle` is done only when that version shows under
+Releases on GitHub. A `git push` alone publishes nothing: once the bump is pushed,
+run `./publish-release.sh` and check the Actions run.
+
 ## Auto-commit
 
 - Use the edit tool (`apply_patch`) for file changes. Do not edit files
